@@ -1,6 +1,6 @@
 import {esc as e,selected,emptyOffer,move,exchange} from './core.js'
 import {s,$,btn as b,byId,api,modal,toast,show,zoom,turn,saveFile,category} from './ui.js'
-import {render,drawRows,drawBar,photosOf,summary} from './view.js'
+import {render,drawRows,drawBar,photosOf,summary,toggleBranch} from './view.js'
 import {editorAction,editorInput,addPhotos} from './editor.js'
 import {exchangeAction,readJson,fileChanged,preload} from './exchange.js'
 
@@ -111,6 +111,7 @@ function statusDialog(){
 }
 async function act(act,id){
   switch(act){
+    case 'branch':return toggleBranch(id)
     case 'menu':if(matchMedia('(max-width: 800px)').matches)document.body.classList.toggle('open')
       else{s.doc.prefs.collapsed=!s.doc.prefs.collapsed;commit()}return
     case 'cat':s.cat=id;s.query='';document.body.classList.remove('open')

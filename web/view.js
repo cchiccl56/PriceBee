@@ -2,7 +2,8 @@ import {esc as e,fmt,money,options,selected,images,totals,descendants} from './c
 import {s,$,btn as b,icon,opt,catLabel,category,photo,picks,show} from './ui.js'
 const groupName=g=>g?'B':'A'
 const getChoice=(p,g=s.group)=>selected(p,s.groups[g][p.id])
-const count=(id)=>s.doc.products.filter(p=>id==='all'||descendants(s.doc,id).includes(p.cat)).length
+// Expansion belongs to this tab. Reopening PriceBee starts at the top level.
+const expanded=new Set()
 const emptyArt=`<svg class="art" viewBox="0 0 270 150" aria-hidden="true">
 <ellipse fill="#efdfb4" opacity=".45" cx="133" cy="132" rx="97" ry="8"/>
 <path fill="none" stroke="#bf9945" stroke-width="1.7" stroke-dasharray="4 5" stroke-linecap="round" d="M10 85C5 37 79 37 58 65S9 20 98 23Q146 23 164 47"/>
@@ -16,13 +17,49 @@ const emptyArt=`<svg class="art" viewBox="0 0 270 150" aria-hidden="true">
 <image href="/assets/bee.svg" x="189" y="15" width="49" height="49"/>
 <path d="M69 22v12m-6-6h12m155 64v14m-7-7h14M45 108v8m-4-4h8" stroke="#eeb02a" stroke-width="3" stroke-linecap="round"/></svg>`
 
+function categoryTree(){
+  const children=new Map(),counts=new Map()
+  for(const c of s.doc.categories){
+    if(!children.has(c.parent))children.set(c.parent,[])
+    children.get(c.parent).push(c)
+  }
+  for(const p of s.doc.products)counts.set(p.cat,(counts.get(p.cat)||0)+1)
+  function total(id){
+    let n=counts.get(id)||0
+    for(const child of children.get(id)||[])n+=total(child.id)
+    counts.set(id,n)
+    return n
+  }
+  for(const c of children.get('root')||[])total(c.id)
+  function branch(parent,depth){
+    return children.get(parent).map(({id,name})=>{
+      const nested=children.has(id),open=nested&&expanded.has(id)
+      const label=e((open?'收合':'展開')+'「'+name+'」的子分類')
+      return `<div class="branch ${id===s.cat?'active':''}" style="padding-left:${Math.min(depth,5)*14}px">
+        <button type="button" class="nav" data-act="cat" data-id="${id}" title="${e(name)}" ${id===s.cat?'aria-current="true"':''}>
+          ${icon('folder')}<span>${e(name)}</span><small>${counts.get(id)}</small>
+        </button>
+        ${nested?`<button type="button" class="disclosure" data-act="branch" data-id="${id}" aria-expanded="${open}" aria-label="${label}" title="${label}"></button>`:''}
+      </div>${open?branch(id,depth+1):''}`
+    }).join('')
+  }
+  return children.has('root')?branch('root',0):b('newcat','建立第一個分類','folder','ghost muted')
+}
+export function toggleBranch(id){
+  if(expanded.has(id)){
+    for(const key of descendants(s.doc,id))expanded.delete(key)
+  }else expanded.add(id)
+  const tree=$('#categoryTree'),scroll=tree.parentElement.scrollTop
+  tree.innerHTML=categoryTree()
+  tree.parentElement.scrollTop=scroll
+  tree.querySelector(`[data-act="branch"][data-id="${id}"]`)?.focus({preventScroll:true})
+}
 function side(){
-  const nav=(id,ic,depth=0)=>`<button data-act="cat" data-id="${id}" class="nav ${id===s.cat?'active':''}" style="padding-left:${12+Math.min(depth,6)*14}px">${icon(ic)}<span>${e(category(id)?.name||catLabel(id))}</span><small>${count(id)}</small></button>`
-  const tree=(id,d=0)=>s.doc.categories.filter(c=>c.parent===id).map(c=>nav(c.id,'folder',d)+tree(c.id,d+1)).join('')
+  const nav=(id,ic,n)=>`<button data-act="cat" data-id="${id}" class="nav ${id===s.cat?'active':''}">${icon(ic)}<span>${e(catLabel(id))}</span><small>${n}</small></button>`
   return `<div class="scrim" data-act="menu"></div><aside><div class="brand"><img src="/assets/bee.svg" alt="">PriceBee${b('menu','','close','ghost mobile','','關閉導覽')}</div>
-    <nav>${nav('all','box')}${nav('root','inbox')}
+    <nav>${nav('all','box',s.doc.products.length)}${nav('root','inbox',s.doc.products.filter(p=>p.cat==='root').length)}
     <div class="sideTitle">商品分類${b('manage','','edit','ghost','','管理分類')}${b('newcat','','plus','ghost','','新增分類')}</div>
-    ${tree('root')||b('newcat','建立第一個分類','folder','ghost muted')}</nav>
+    <div id="categoryTree">${categoryTree()}</div></nav>
     <div class="tools">${b('help','使用說明','copy','ghost')}${b('backup','備份與還原','storage','ghost')}
     ${b('theme',s.doc.prefs.theme==='dark'?'淺色模式':'深色模式',s.doc.prefs.theme==='dark'?'sun':'moon','ghost')}
     ${s.locked?b('logout','登出','','ghost'):''}</div></aside>`
@@ -107,6 +144,7 @@ export function drawBar(){
   $('#bar').innerHTML=`<div><b>${groupName(s.group)} 組 · ${n} 件</b>　${groupSummary(s.group)}</div><div class="actions">${b('batch','批次操作','more')}${b('summary','明細與加總')}${b('mode','比較','compare','primary','compare')}</div>`
 }
 export function render(){
+  const scroll=$('aside nav')?.scrollTop||0
   const {mode,density,theme,sort,collapsed}=s.doc.prefs
   document.body.classList.toggle('dark',theme==='dark')
   document.body.classList.toggle('collapsed',!!collapsed)
@@ -119,5 +157,6 @@ export function render(){
    <select id="sort" aria-label="商品排序">${[['manual','手動排序'],['name','名稱排序'],['brand','品牌排序']].map(([k,n])=>opt(k,n,sort)).join('')}</select>`:''}</div>
    <div class="actions"><div class="segment">${[0,1].map(g=>b('group',groupName(g)+' 組 '+picks(g).length,'',s.group===g?'on':'',g)).join('')}</div>${b('summary','加總','','')}</div></div>
    <div id="rows"></div></div><div id="bar"></div></main>`
+  $('aside nav').scrollTop=scroll
   drawRows();drawBar();s.updateStatus()
 }
