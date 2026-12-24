@@ -9,3 +9,7 @@ data/
 *.zip
 test-results/
 .DS_Store
+/dist/
+/.openai/
+/.wrangler/
+*.tar

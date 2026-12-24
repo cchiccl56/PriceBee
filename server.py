@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env", interpolate=False)
 MAX_ARCHIVE = 512 * 1024 * 1024
 OWNER = "private"
+PHOTO_EXT = {"image/webp": ".webp", "image/png": ".png", "image/jpeg": ".jpg"}
 digest = lambda b: hashlib.sha256(b).hexdigest()
 
 
@@ -211,9 +212,9 @@ def create_app(directory, origin="", password=""):
             _, doc = current(db)
             archive.writestr("manifest.json", json.dumps(dict(pricebee=1, doc=doc), ensure_ascii=False))
             for key in sorted(files(doc)):
-                data = db.execute("SELECT content FROM photos WHERE digest=? AND owner=?", (key, g.owner)).fetchone()
+                data = db.execute("SELECT content, mime FROM photos WHERE digest=? AND owner=?", (key, g.owner)).fetchone()
                 check(data and digest(data[0]) == key, "照片不完整")
-                archive.writestr("photos/" + key + ".webp", data[0])
+                archive.writestr("photos/" + key + PHOTO_EXT[data[1]], data[0])
         check(fp.tell() <= MAX_ARCHIVE, "備份超過 512 MB，請改由管理員備份資料庫")
         fp.seek(0)
         return send_file(fp, mimetype="application/zip", as_attachment=True, download_name="PriceBee.zip")
@@ -235,12 +236,13 @@ def create_app(directory, origin="", password=""):
                 if apply:
                     db.execute("BEGIN IMMEDIATE")
                 for key in refs:
-                    path = "photos/" + key + ".webp"
+                    path = next("photos/" + key + ext for ext in PHOTO_EXT.values()
+                                if "photos/" + key + ext in z.NameToInfo)
                     check(z.getinfo(path).file_size <= photos.LIMIT)
                     data = z.read(path)
                     check(digest(data) == key)
                     _, mime = photos.inspect_image(data, clean=False)
-                    check(mime == "image/webp")
+                    check(path.endswith(PHOTO_EXT[mime]))
                     if apply:
                         put_image(db, data, mime)
                 if apply:
