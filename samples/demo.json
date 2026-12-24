@@ -1,0 +1,443 @@
+{
+  "schema_version": 1,
+  "products": [
+    {
+      "name": "虛構測試1號",
+      "brand": "範例品牌",
+      "model": "TEST-1",
+      "category_path": [
+        "測試家具",
+        "桌子"
+      ],
+      "source_url": "https://example.com/test/0",
+      "specs": {
+        "材質": "示例木材",
+        "寬度": {
+          "value": 60,
+          "unit": "cm"
+        },
+        "顏色": "白色"
+      },
+      "offers": [],
+      "variants": [
+        {
+          "name": "小型",
+          "model": "S",
+          "specs": {
+            "高度": {
+              "value": 90,
+              "unit": "cm"
+            }
+          },
+          "offers": [
+            {
+              "merchant": "示例 A",
+              "currency": "TWD",
+              "price": 100,
+              "shipping": 20,
+              "installation": 0
+            },
+            {
+              "merchant": "示例 B",
+              "currency": "TWD",
+              "price": 120,
+              "shipping": 0,
+              "installation": null
+            }
+          ]
+        },
+        {
+          "name": "大型",
+          "offers": [
+            {
+              "merchant": "示例 A",
+              "currency": "TWD",
+              "price": 250,
+              "shipping": 10,
+              "installation": 30
+            }
+          ]
+        }
+      ],
+      "analysis": {
+        "pros": [
+          "示範優點"
+        ],
+        "cons": [
+          "示範缺點"
+        ],
+        "consumer_reviews": "虛構摘要",
+        "source_urls": [
+          "https://example.com/"
+        ]
+      },
+      "note": null
+    },
+    {
+      "name": "虛構測試2號",
+      "brand": "範例品牌",
+      "model": "TEST-2",
+      "category_path": [
+        "測試家具",
+        "桌子"
+      ],
+      "source_url": "https://example.com/test/1",
+      "specs": {
+        "材質": "示例木材",
+        "寬度": {
+          "value": 61,
+          "unit": "cm"
+        },
+        "顏色": null
+      },
+      "offers": [
+        {
+          "merchant": "虛構門市",
+          "price": 101,
+          "currency": "TWD",
+          "shipping": null,
+          "installation": 10
+        }
+      ],
+      "variants": [],
+      "analysis": {
+        "pros": [
+          "示範優點"
+        ],
+        "cons": [
+          "示範缺點"
+        ],
+        "consumer_reviews": "虛構摘要",
+        "source_urls": [
+          "https://example.com/"
+        ]
+      },
+      "note": null
+    },
+    {
+      "name": "虛構測試3號",
+      "brand": "範例品牌",
+      "model": "TEST-3",
+      "category_path": [
+        "測試家具",
+        "桌子"
+      ],
+      "source_url": "https://example.com/test/2",
+      "specs": {
+        "材質": "示例木材",
+        "寬度": {
+          "value": 62,
+          "unit": "cm"
+        },
+        "顏色": "白色"
+      },
+      "offers": [
+        {
+          "merchant": "虛構門市",
+          "price": 102,
+          "currency": "USD",
+          "shipping": 0,
+          "installation": 10
+        }
+      ],
+      "variants": [],
+      "analysis": {
+        "pros": [
+          "示範優點"
+        ],
+        "cons": [
+          "示範缺點"
+        ],
+        "consumer_reviews": "虛構摘要",
+        "source_urls": [
+          "https://example.com/"
+        ]
+      },
+      "note": null
+    },
+    {
+      "name": "虛構測試4號",
+      "brand": "範例品牌",
+      "model": "TEST-4",
+      "category_path": [
+        "測試家具",
+        "桌子"
+      ],
+      "source_url": "https://example.com/test/3",
+      "specs": {
+        "材質": "示例木材",
+        "寬度": {
+          "value": 63,
+          "unit": "cm"
+        },
+        "顏色": "白色"
+      },
+      "offers": [
+        {
+          "merchant": "虛構門市",
+          "price": 103,
+          "currency": "TWD",
+          "shipping": 0,
+          "installation": 10
+        }
+      ],
+      "variants": [],
+      "analysis": {
+        "pros": [
+          "示範優點"
+        ],
+        "cons": [
+          "示範缺點"
+        ],
+        "consumer_reviews": "虛構摘要",
+        "source_urls": [
+          "https://example.com/"
+        ]
+      },
+      "note": null
+    },
+    {
+      "name": "虛構測試5號",
+      "brand": "範例品牌",
+      "model": "TEST-5",
+      "category_path": [
+        "測試家具",
+        "椅子"
+      ],
+      "source_url": "https://example.com/test/4",
+      "specs": {
+        "材質": "示例木材",
+        "寬度": {
+          "value": 64,
+          "unit": "cm"
+        },
+        "顏色": "白色"
+      },
+      "offers": [
+        {
+          "merchant": "虛構門市",
+          "price": 104,
+          "currency": "TWD",
+          "shipping": 0,
+          "installation": 10
+        }
+      ],
+      "variants": [],
+      "analysis": {
+        "pros": [
+          "示範優點"
+        ],
+        "cons": [
+          "示範缺點"
+        ],
+        "consumer_reviews": "虛構摘要",
+        "source_urls": [
+          "https://example.com/"
+        ]
+      },
+      "note": null
+    },
+    {
+      "name": "虛構測試6號",
+      "brand": "範例品牌",
+      "model": "TEST-6",
+      "category_path": [
+        "測試家具",
+        "椅子"
+      ],
+      "source_url": "https://example.com/test/5",
+      "specs": {
+        "材質": "示例木材",
+        "寬度": {
+          "value": 65,
+          "unit": "cm"
+        },
+        "顏色": "白色"
+      },
+      "offers": [
+        {
+          "merchant": "虛構門市",
+          "price": 105,
+          "currency": "TWD",
+          "shipping": 0,
+          "installation": 10
+        }
+      ],
+      "variants": [],
+      "analysis": {
+        "pros": [
+          "示範優點"
+        ],
+        "cons": [
+          "示範缺點"
+        ],
+        "consumer_reviews": "虛構摘要",
+        "source_urls": [
+          "https://example.com/"
+        ]
+      },
+      "note": null
+    },
+    {
+      "name": "虛構測試7號",
+      "brand": "範例品牌",
+      "model": "TEST-7",
+      "category_path": [
+        "測試家具",
+        "椅子"
+      ],
+      "source_url": "https://example.com/test/6",
+      "specs": {
+        "材質": "示例木材",
+        "寬度": {
+          "value": 66,
+          "unit": "cm"
+        },
+        "顏色": "白色"
+      },
+      "offers": [
+        {
+          "merchant": "虛構門市",
+          "price": 106,
+          "currency": "TWD",
+          "shipping": 0,
+          "installation": 10
+        }
+      ],
+      "variants": [],
+      "analysis": {
+        "pros": [
+          "示範優點"
+        ],
+        "cons": [
+          "示範缺點"
+        ],
+        "consumer_reviews": "虛構摘要",
+        "source_urls": [
+          "https://example.com/"
+        ]
+      },
+      "note": null
+    },
+    {
+      "name": "虛構測試8號",
+      "brand": "範例品牌",
+      "model": "TEST-8",
+      "category_path": [
+        "測試家具",
+        "椅子"
+      ],
+      "source_url": "https://example.com/test/7",
+      "specs": {
+        "材質": "示例木材",
+        "寬度": {
+          "value": 67,
+          "unit": "cm"
+        },
+        "顏色": "白色"
+      },
+      "offers": [
+        {
+          "merchant": "虛構門市",
+          "price": 107,
+          "currency": "TWD",
+          "shipping": 0,
+          "installation": 10
+        }
+      ],
+      "variants": [],
+      "analysis": {
+        "pros": [
+          "示範優點"
+        ],
+        "cons": [
+          "示範缺點"
+        ],
+        "consumer_reviews": "虛構摘要",
+        "source_urls": [
+          "https://example.com/"
+        ]
+      },
+      "note": null
+    },
+    {
+      "name": "虛構測試9號",
+      "brand": "範例品牌",
+      "model": "TEST-9",
+      "category_path": [
+        "測試家具",
+        "椅子"
+      ],
+      "source_url": "https://example.com/test/8",
+      "specs": {
+        "材質": "示例木材",
+        "寬度": {
+          "value": 68,
+          "unit": "cm"
+        },
+        "顏色": "白色"
+      },
+      "offers": [
+        {
+          "merchant": "虛構門市",
+          "price": 108,
+          "currency": "TWD",
+          "shipping": 0,
+          "installation": 10
+        }
+      ],
+      "variants": [],
+      "analysis": {
+        "pros": [
+          "示範優點"
+        ],
+        "cons": [
+          "示範缺點"
+        ],
+        "consumer_reviews": "虛構摘要",
+        "source_urls": [
+          "https://example.com/"
+        ]
+      },
+      "note": null
+    },
+    {
+      "name": "虛構測試10號",
+      "brand": "範例品牌",
+      "model": "TEST-10",
+      "category_path": [],
+      "source_url": "https://example.com/test/9",
+      "specs": {
+        "材質": "示例木材",
+        "寬度": {
+          "value": 69,
+          "unit": "cm"
+        },
+        "顏色": "白色"
+      },
+      "offers": [
+        {
+          "merchant": "虛構門市",
+          "price": 109,
+          "currency": "TWD",
+          "shipping": 0,
+          "installation": 10
+        }
+      ],
+      "variants": [],
+      "analysis": {
+        "pros": [
+          "示範優點"
+        ],
+        "cons": [
+          "示範缺點"
+        ],
+        "consumer_reviews": "虛構摘要",
+        "source_urls": [
+          "https://example.com/"
+        ]
+      },
+      "note": null
+    }
+  ]
+}

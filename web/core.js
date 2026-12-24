@@ -1,0 +1,138 @@
+export const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+export const uid = () => crypto.randomUUID()
+export const clone = x => structuredClone(x)
+export const norm = x => (x || '').trim().replace(/\s+/g,' ').toLowerCase()
+export const fmt = x => x == null || x === '' ? '未知' : typeof x === 'object' ? x.value+' '+x.unit : String(x)
+export const money = (n,c) => n == null ? '未知' : (c || '幣別未知')+' '+n.toLocaleString('zh-TW',{maximumFractionDigits:12})
+export const emptyOffer = () => ({merchant:null,currency:'TWD',price:null,shipping:null,installation:null,url:null,price_note:null})
+export const emptyVariant = () => ({name:'',model:null,specs:{},images:[],offers:[]})
+export const newProduct = cat => ({...emptyVariant(),cat,id:uid(),manual:[],brand:null,source_url:null,variants:[],note:null,
+  analysis:{pros:[],cons:[],warnings:[],consumer_reviews:null,source_urls:[]}})
+export const images = p => [p,...p.variants].flatMap(v=>v.images)
+export const options = p => [p,...p.variants].flatMap((v,i)=>{
+  if(!i && p.variants.length && !v.offers.length) return []
+  return (v.offers.length?v.offers:[null]).map((o,j)=>({v,o,i,j,
+    label:(i?v.name:'商品本身')+' · '+(o?.merchant||'通路未知')+' · '+money(o?.price,o?.currency)}))
+})
+export function selected(p,choice){
+  const opts=options(p)
+  return opts.length===1?opts[0]:opts.find(a=>a.i+':'+a.j===choice)
+}
+export function totals(rows){
+  const sums=new Map()
+  let incomplete=false
+  for(const a of rows){
+    const o=a?.o
+    if(!o?.currency){ incomplete=true;continue }
+    const c=o.currency
+    let sum=sums.get(c)||0
+    for(const key of ['price','shipping','installation']){
+      if(o[key]==null) incomplete=true
+      else sum+=o[key]
+    }
+    if([o.price,o.shipping,o.installation].some(n=>n!=null)) sums.set(c,sum)
+  }
+  return {incomplete,amounts:[...sums].map(([c,n])=>money(n,c)).join(' ＋ ')||'尚無已知金額'}
+}
+export function path(doc,id){
+  const names=[]
+  while(id && id!=='root' && id!=='all'){
+    const c=doc.categories.find(x=>x.id===id)
+    if(!c) break
+    names.unshift(c.name); id=c.parent
+  }
+  return names
+}
+export function ensure(doc,names){
+  let parent='root'
+  for(const raw of names){
+    const name=raw.trim()
+    if(!name) continue
+    let cat=doc.categories.find(c=>c.parent===parent && norm(c.name)===norm(name))
+    if(!cat){
+      cat={name,id:uid(),parent,fields:[]}
+      doc.categories.push(cat)
+    }
+    parent=cat.id
+  }
+  return parent
+}
+export function descendants(doc,id){
+  const ids=[id]
+  if(id!=='root') for(const k of ids) ids.push(...doc.categories.filter(c=>c.parent===k).map(c=>c.id))
+  return ids
+}
+export function duplicate(a,b){
+  if(a.source_url && a.source_url===b.source_url) return true
+  if(a.brand && a.model && norm(a.brand)===norm(b.brand) && norm(a.model)===norm(b.model)) return true
+  const links=p=>[p,...p.variants].flatMap(v=>v.offers.map(o=>o.url).filter(Boolean))
+  return links(a).some(x=>links(b).includes(x)) || (!!a.brand && norm(a.brand)===norm(b.brand) &&
+    a.variants.some(x=>x.model && b.variants.some(y=>norm(x.model)===norm(y.model))))
+}
+const filled = x => x!=null && x!=='' && (!Array.isArray(x)||x.length)
+export function merge(old,p,overwrite){
+  if(overwrite) return {...p,id:old.id,manual:[]}
+  const mixed=clone(old)
+  for(const [k,v] of Object.entries(p)){
+    if(['id','manual'].includes(k)||old.manual.includes(k)||!filled(v)) continue
+    if(k==='specs'||k==='analysis') mixed[k]={...old[k],...Object.fromEntries(Object.entries(v).filter(([,x])=>filled(x)))}
+    else if(k==='note' && old.note) continue
+    else if(k==='cat' && v==='root') continue
+    else if(k==='images') mixed.images=combinePhotos(old.images,v)
+    else if(k==='variants'||k==='offers'){
+      for(const fresh of v){
+        const match=mixed[k].find(x=>k==='variants' ? norm(x.name)===norm(fresh.name) && x.model===fresh.model && JSON.stringify(x.specs)===JSON.stringify(fresh.specs) :
+          x.merchant===fresh.merchant && x.url===fresh.url && x.currency===fresh.currency && x.price_note===fresh.price_note && (x.merchant||x.url))
+        if(!match) mixed[k].push(fresh)
+        else if(k==='variants'){
+          match.images=combinePhotos(match.images,fresh.images)
+          match.offers=merge({...match,manual:[]},{offers:fresh.offers},false).offers
+        }else Object.assign(match,Object.fromEntries(Object.entries(fresh).filter(([,x])=>filled(x))))
+      }
+    }else mixed[k]=v
+  }
+  return mixed
+}
+function combinePhotos(old,next){
+  const out=clone(old)
+  for(const img of next){
+    const existing=out.find(i=>img.url && i.url===img.url)
+    if(!existing) out.push(img)
+    else if(img.file) Object.assign(existing,img)
+  }
+  return out
+}
+export function exchange(doc,rows,notes){
+  const products=clone(rows).map(p=>{
+    p.category_path=path(doc,p.cat)
+    for(const k of ['manual','id','cat']) delete p[k]
+    if(!notes) p.note=null
+    const publicUrl=url=>{
+      if(!url)return null
+      const params=new URL(url).searchParams
+      return [...params.keys()].some(k=>/^(?:token|access_token|signature|sig|x-amz-signature|x-goog-signature|auth|key|expires|api_key|auth_token|x-amz-security-token)$/i.test(k))?null:url
+    }
+    p.source_url=publicUrl(p.source_url)
+    p.analysis.source_urls=p.analysis.source_urls.filter(publicUrl)
+    for(const v of [p,...p.variants]){
+      for(const o of v.offers)o.url=publicUrl(o.url)
+      const before=v.images.length
+      v.images=v.images.filter(i=>publicUrl(i.url))
+        .map(({url,alt})=>({url,alt}))
+      if(before>v.images.length){
+        const warning=(v===p?'商品':v.name)+'含私人照片，請以完整備份還原。'
+        if(!p.analysis.warnings.includes(warning)) p.analysis.warnings.push(warning)
+      }
+    }
+    return p
+  })
+  return {schema_version:1,products}
+}
+export function parse(text){
+  const s=text.trim(), match=s.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)
+  try{return JSON.parse(match?match[1]:s)}
+  catch{throw Error('無法解析 JSON，請確認已複製完整內容且沒有多餘文字。')}
+}
+export function move(arr,i,j){
+  if(i>=0 && j>=0 && j<arr.length && i!==j) arr.splice(j,0,arr.splice(i,1)[0])
+}

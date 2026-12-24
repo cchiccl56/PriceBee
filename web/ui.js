@@ -1,0 +1,82 @@
+import {esc as e,path} from './core.js'
+const icons={
+ menu:'M3 5h18M3 12h18M3 19h18', plus:'M12 5v14M5 12h14', close:'M6 6l12 12M18 6 6 18',
+ grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ list:'M8 5h13M8 12h13M8 19h13M3 5h.2M3 12h.2M3 19h.2',
+ compare:'M3 5h7v14H3zM14 5h7v14h-7z', folder:'M3 6a2 2 0 0 1 2-2h5l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+ upload:'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5', download:'M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5',
+ box:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M8 4.5l9 5',
+ inbox:'M3 13l3-9h12l3 9v6H3zM3 13h5l2 3h4l2-3h5',
+ moon:'M21 13a9 9 0 1 1-10-10 8 8 0 0 0 10 10Z',
+ sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0',
+ edit:'M4 16L16 4l4 4L8 20H4zM14 6l4 4', image:'M3 4h18v16H3zM3 16l6-6 5 5 3-3 4 4M16 8h.1',
+ settings:'M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9M6 4h4v4H6zM14 10h4v4h-4zM8 16h4v4H8z',
+ copy:'M9 9h11v12H9zM15 6V3H4v12h2', more:'M5 12h.3m6.6 0h.3m6.5 0h.3',
+ storage:'M4 6c0-5 16-5 16 0s-16 5-16 0v12c0 5 16 5 16 0V6M4 12c0 5 16 5 16 0',
+ check:'M4 12l5 5 11-11', search:'M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
+ trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+}
+export const icon=k=>`<svg class="ic icon-${k}" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`
+export const btn=(act,label,ic='',cls='',id='',title=label)=>`<button type="button" data-act="${act}" data-id="${e(id)}" class="${cls}" title="${e(title)}" aria-label="${e(title)}">${ic?icon(ic):''}${label?`<span>${e(label)}</span>`:''}</button>`
+export const opt=(val,name,sel)=>`<option value="${e(val)}" ${val===sel?'selected':''}>${e(name)}</option>`
+export const $=q=>document.querySelector(q)
+export const modal=$('#modal')
+export const s={doc:null,rev:0,cat:'all',group:0,groups:[{},{}],query:'',hide:false,status:'',dirty:false}
+export const category=(id=s.cat)=>s.doc.categories.find(c=>c.id===id)
+export const catLabel=id=>id==='all'?'全部商品':id==='root'?'未分類':path(s.doc,id).join(' › ')
+export const cats=(sel,omit=[])=>opt('root','未分類',sel)+s.doc.categories.filter(c=>!omit.includes(c.id)).map(c=>opt(c.id,catLabel(c.id),sel)).join('')
+export const byId=id=>s.doc.products.find(p=>p.id===id)
+export const picks=(group=s.group)=>s.doc.products.filter(p=>Object.hasOwn(s.groups[group],p.id))
+export function show(title,body,footer='',wide=false){
+  if(modal.contains($('#toast')))document.body.append($('#toast'))
+  modal.className=wide?'wide':''
+  modal.innerHTML=`<header><h2>${e(title)}</h2>${btn('close','','close','ghost','','關閉')}</header><section>${body}</section>${footer?'<footer>'+footer+'</footer>':''}`
+  if(!modal.open) modal.showModal()
+  modal.querySelector('section').scrollTop=0
+}
+let timer
+export function toast(msg,undo=false){
+  clearTimeout(timer)
+  const t=$('#toast')
+  modal.open?modal.append(t):document.body.append(t)
+  t.innerHTML=e(msg)+(undo?btn('undo','復原','','primary'):'')
+  t.hidden=false
+  timer=setTimeout(()=>{t.hidden=true},undo?10000:4300)
+}
+export async function api(path,body,method=body?'POST':'GET'){
+  const form=body instanceof FormData
+  let r
+  try{
+    r=await fetch('/api/'+path,{method,headers:body&&!form?{'Content-Type':'application/json'}:{},
+      body:form?body:JSON.stringify(body),signal:AbortSignal.timeout(path==='restore'?180000:30000)})
+  }catch{throw Error('連線中斷，請檢查網路或確認 PriceBee 已啟動')}
+  const result=await r.json().catch(()=>({error:'伺服器回應有誤'}))
+  if(!r.ok||result.error) throw Object.assign(Error(result.error),{code:r.status})
+  return result
+}
+export async function upload(input){
+  const form=new FormData()
+  form.append('file',input)
+  return (await api('photo',form)).file
+}
+export function saveFile(data,name){
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+  a.download=name+'.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+export function photo(img){
+  return img?.file?`<img src="/api/photo/${e(img.file)}" alt="${e(img.alt||'商品照片')}" loading="lazy">`:
+    `<div class="placeholder">${icon('image')}${img?'圖片未儲存':'尚無照片'}</div>`
+}
+let gallery,index
+export function zoom(imgs,i=0){
+  if(!imgs.length)return toast('可在編輯商品時加入照片')
+  gallery=imgs;index=(i+imgs.length)%imgs.length
+  const d=$('#zoom')
+  d.innerHTML=`<header>${e(gallery[index].alt)}　${index+1} / ${imgs.length}${btn('unzoom','','close','ghost','','關閉照片')}</header>${photo(gallery[index])}<footer>${btn('prev','上一張')}${btn('next','下一張')}</footer>`
+  if(!d.open)d.showModal()
+}
+export function turn(step){zoom(gallery,index+step)}
+
