@@ -66,7 +66,16 @@ def exercise(browser, base):
     assert loc('article').first.get_attribute('data-p') == 'p0'
     loc(folder('c')).hover()
     page.screenshot(path=OUT/'organize.png')
-    loc(folder('c')+' [data-act=quickDelete]').click()
+    assert loc('aside [data-act=deleteCat], aside .icon-trash').count() == 0
+    loc(folder('c')+' [data-act=folderMenu]').click()
+    loc('dialog[open]').screenshot(path=OUT/'folder-options.png')
+    loc('[data-act=deleteCat]').click()
+    assert loc('#destination').input_value() == 'root'
+    loc('dialog footer [data-act=close]').click()
+    assert loc(folder('c')).count() == 1
+    loc(folder('c')).hover()
+    loc(folder('c')+' [data-act=folderMenu]').click()
+    loc('[data-act=deleteCat]').click()
     loc('[data-act=confirmCat]').click()
     assert loc('article').count() == 3 and loc(folder('c')).count() == 0
     loc('#toast [data-act=undo]').click()
@@ -76,6 +85,38 @@ def exercise(browser, base):
     assert order() == ['a', 'c', 'e', 'b', 'd'], (order(), errors)
     loc('dialog[open]').screenshot(path=OUT/'folders.png')
     loc('dialog[open] [data-act=close]').click()
+    # A folder can be placed alongside the children or inside a child.
+    def open_move():
+        loc(folder('d')).hover()
+        loc(folder('d')+' [data-act=folderMenu]').click()
+        loc('dialog[open] [data-act=moveFolder]').click()
+    def enter(key):
+        loc(f'.destinations [data-id="{key}"]').click()
+    def options():
+        return loc('.destinations button').evaluate_all('els=>els.map(e=>e.dataset.id)')
+    open_move()
+    assert options() == ['a', 'b']
+    enter('a')
+    assert options() == ['c']
+    loc('dialog[open]').screenshot(path=OUT/'browse-folder.png')
+    enter('c')
+    assert options() == ['e']
+    loc('[data-act=upFolder]').click()
+    assert options() == ['c']
+    loc('[data-act=confirmMove]').click()
+    assert order() == ['a', 'c', 'e', 'd', 'b']
+    open_move()
+    enter('a')
+    assert loc('[data-act=confirmMove]').is_disabled()
+    enter('c')
+    loc('[data-act=confirmMove]').click()
+    assert '家具 › 床架 › 地毯' in loc('[data-p=p2]').inner_text()
+    open_move()
+    loc('#findFolder').fill('地毯')
+    assert not options()
+    loc('#findFolder').fill('')
+    loc('[data-act=confirmMove]').click()
+    assert order() == ['a', 'c', 'e', 'b', 'd']
     saved()
     mobile = browser.new_page(viewport={'width': 390, 'height': 800}, has_touch=True, is_mobile=True)
     mobile.on('pageerror', lambda e: errors.append(str(e)))
@@ -86,9 +127,22 @@ def exercise(browser, base):
     mob(fav).tap()
     assert mob('article').count() == 1 and mob(star).get_attribute('aria-pressed') == 'true'
     mob('[data-act=moveItem]').tap()
+    assert mob('[data-act=confirmMove]').is_disabled()
+    assert mob('.destinations [data-id=c]').count() == 0
+    mob('.destinations [data-id=a]').tap()
+    mob('dialog[open]').screenshot(path=OUT/'browse-mobile.png')
+    mob('.destinations [data-id=c]').tap()
+    mob('.destinations [data-id=e]').tap()
+    assert mob('[data-act=confirmMove]').is_disabled()
+    mob('.crumbs [data-id=a]').tap()
+    mob('dialog footer [data-act=close]').tap()
+    assert '收納式床架' in mob('article').inner_text()
+    mob('[data-act=moveItem]').tap()
     mob('#findFolder').fill('家電')
-    assert mob('[data-act=destination]:visible').count() == 1
-    mob('[data-act=destination][data-id=b]').tap()
+    assert mob('.destinations button').count() == 1
+    mob('.destinations [data-id=b]').tap()
+    mob('[data-act=confirmMove]').tap()
+    mob('dialog[open]').wait_for(state='hidden')
     mob(star).tap()
     assert mob('article').count() == 0
     mob('main [data-act=menu]').tap()
@@ -111,8 +165,12 @@ def exercise(browser, base):
     mob('dialog #toast').filter(has_text='已復原').wait_for()
     assert mob('.catRow').first.get_attribute('data-folder') == 'a'
     mob('[data-act=moveFolder][data-id=c]').tap()
-    assert mob('[data-act=destination][data-id=e]').count() == 0
-    mob('[data-act=destination][data-id=b]').tap()
+    mob('#findFolder').fill('床架')
+    assert mob('.destinations button').count() == 0
+    mob('#findFolder').fill('')
+    mob('.destinations [data-id=b]').tap()
+    mob('[data-act=confirmMove]').tap()
+    mob('dialog[open]').wait_for(state='hidden')
     mob('#status').filter(has_text='已儲存').wait_for()
     page.reload()
     loc(fav).wait_for()

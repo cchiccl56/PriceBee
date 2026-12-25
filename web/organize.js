@@ -1,12 +1,15 @@
-import {descendants,move,norm,path} from './core.js'
-import {s,$,btn as b,category,catLabel,byId,modal,show,toast} from './ui.js'
+import {descendants,move,norm,path,esc as e} from './core.js'
+import {s,$,btn as b,icon,picks,category,catLabel,byId,modal,show,toast} from './ui.js'
 import {reveal,toggleBranch,toggleFavorite} from './view.js'
 
-function relocate(item,to){
-  if(item.cat===to)return
+function relocate(items,to){
+  const changed=items.filter(item=>item.cat!==to)
+  if(!changed.length)return
   s.beforeDelete()
-  item.cat=to
-  if(!item.manual.includes('cat'))item.manual.push('cat')
+  for(const item of changed){
+    item.cat=to
+    if(!item.manual.includes('cat'))item.manual.push('cat')
+  }
   reveal(to)
   s.commit('已移至「'+catLabel(to)+'」')
 }
@@ -35,31 +38,68 @@ function moveFolder(id,to,position='inside'){
   s.commit(sorting?'已調整順序':'已移至'+(parent==='root'?'最上層':'「'+catLabel(parent)+'」'))
 }
 
+// Browsing never changes the document. Only the footer commits a move.
 let picker
-export function movePicker(action,id){
-  const folder=action==='moveFolder', item=folder?category(id):byId(id)
-  const current=folder?item.parent:item.cat
-  const omit=new Set(folder?descendants(s.doc,id):[])
-  const destinations=['root',...s.doc.categories.map(c=>c.id)].filter(key=>!omit.has(key))
-  picker={id,folder}
-  show('移動「'+item.name+'」',`<input type="search" id="findFolder" placeholder="搜尋分類" aria-label="搜尋分類">
-    <div class="destinations">${destinations.map(key=>{
-      const name=folder&&key==='root'?'最上層':catLabel(key)
-      return b('destination',name,key===current?'check':'folder','ghost',key)
-    }).join('')}</div><p id="noFolder" hidden>找不到符合的分類</p>`)
-  const options=$('.destinations').children
-  for(const el of options)el.disabled=el.dataset.id===current
-  $('#findFolder').oninput=ev=>{
-    const q=norm(ev.target.value)
-    for(const el of options)el.hidden=!norm(el.textContent).includes(q)
-    $('#noFolder').hidden=[...options].some(el=>!el.hidden)
-  }
+const rootLabel='最上層'
+function folderName(key){
+  return key==='root'?rootLabel:key==='@unfiled'?'未分類':category(key).name
 }
-export function chooseDestination(to){
-  const {folder,id}=picker
+export function movePicker(action,id){
+  const folder=action==='moveFolder', batch=action==='moveBatch'
+  const items=folder?[]:batch?picks():[byId(id)]
+  const name=folder?category(id).name:batch?items.length+' 件商品':items[0].name
+  const current=folder?category(id).parent:items.every(p=>p.cat===items[0].cat)?items[0].cat:null
+  const omit=new Set(folder?descendants(s.doc,id):[])
+  picker={id,folder,items,current:!folder&&current==='root'?'@unfiled':current,
+    options:s.doc.categories.filter(c=>!omit.has(c.id))}
+  show('移動「'+name+'」',`<div class="folderBrowser">
+    <div class="folderPath"></div>
+    <label class="folderSearch">${icon('search')}<input id="findFolder" type="search" placeholder="搜尋所有資料夾" aria-label="搜尋所有資料夾"></label>
+    <div class="destinations" aria-label="目的地"></div></div>`,
+    `<div class="moveTarget" aria-live="polite"></div>`+b('close','取消')+b('confirmMove','移到這裡','','primary'))
+  modal.classList.add('moveDialog')
+  $('#findFolder').oninput=drawDestinations
+  browseFolder('root')
+}
+export function browseFolder(key){
+  picker.at=key
+  $('#findFolder').value=''
+  const trail=[key]
+  while(trail[0]!=='root')trail.unshift(category(trail[0])?.parent||'root')
+  $('.folderPath').innerHTML=b('upFolder','','back','ghost',trail.at(-2)||'root','上一層')+
+    `<div class="crumbs">${trail.map(k=>k===key?`<strong aria-current="location">${e(folderName(k))}</strong>`:
+      b('browseFolder',folderName(k),'','ghost',k)).join(icon('nextFolder'))}</div>`
+  $('[data-act=upFolder]').disabled=key==='root'
+  const crumbs=$('.crumbs')
+  crumbs.scrollLeft=crumbs.scrollWidth
+  drawDestinations()
+}
+function drawDestinations(){
+  const {at,folder,current,options}=picker
+  const q=norm($('#findFolder').value)
+  const ids=options.filter(c=>q?norm(c.name).includes(q):c.parent===at).map(c=>c.id)
+  if(!folder&&(q?'未分類'.includes(q):at==='root'))ids.unshift('@unfiled')
+  const list=$('.destinations')
+  list.innerHTML=ids.map(key=>{
+    const parent=category(key)?.parent
+    const hint=q&&parent?`<small>${e(parent==='root'?rootLabel:catLabel(parent))}</small>`:''
+    return `<button class="ghost" data-act="browseFolder" data-id="${key}">
+      ${icon(key==='@unfiled'?'inbox':'folder')}<span>${e(folderName(key))}${hint}</span>
+      ${key===current?'<small class="here">目前位置</small>':''}${icon('nextFolder')}</button>`
+  }).join('')||`<p>${q?'找不到符合的資料夾':at==='@unfiled'?'商品將不屬於任何分類。':'此層沒有其他資料夾'}</p>`
+  list.scrollTop=0
+  const needsFolder=!folder&&at==='root'
+  $('.moveTarget').textContent=q?'請選擇搜尋結果':needsFolder?'請選擇目的地':at===current?'目前已在這裡':'移至「'+folderName(at)+'」'
+  const ok=$('[data-act=confirmMove]')
+  ok.disabled=!!q||needsFolder||at===current
+  ok.querySelector('span').textContent=folder&&at==='root'?'移到最上層':'移到這裡'
+}
+export function confirmMove(){
+  const {folder,id,at,items}=picker
+  if($('[data-act=confirmMove]').disabled)return
   modal.close()
-  if(folder)moveFolder(id,to)
-  else relocate(byId(id),to)
+  if(folder)moveFolder(id,at)
+  else relocate(items,at==='@unfiled'?'root':at)
 }
 
 function targetAt(drag,x,y){
@@ -95,7 +135,7 @@ function drop(drag,target){
     s.commit('已調整順序')
   }else if(id==='@favorites'){
     if(!item.favorite)toggleFavorite(item)
-  }else relocate(item,id)
+  }else relocate([item],id)
 }
 
 // Mouse and touch share the same drop zones. Only dedicated grips intercept

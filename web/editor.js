@@ -123,7 +123,7 @@ export async function addPhotos(el){
   }finally{uploads--;if(parts().includes(v)&&modal.open&&$('#editor'))drawEditor()}
 }
 export function batch(){
-  show('批次操作',`<p>目前組合已勾選 ${picks().length} 件商品。</p><label>移動至<select id="destination">${cats('root')}</select></label>`,
+  show('批次操作',`<p>目前組合已勾選 ${picks().length} 件商品。</p>`,
     b('deleteBatch','批次刪除','','danger')+b('deselect','取消勾選')+b('moveBatch','移動分類','','primary'))
 }
 function deleteItems(rows){
@@ -135,7 +135,7 @@ function deleteItems(rows){
 export function manage(){
   const tree=(id,d=0)=>s.doc.categories.filter(c=>c.parent===id).map(c=>`<div class="row catRow" data-folder="${c.id}" style="--depth:${Math.min(5,d)}">
     <div class="handle" title="拖曳排序或移入資料夾">${icon('grip')}${icon('folder')}<b>${e(c.name)}</b></div>
-    <div class="actions">${b('moveFolder','','relocate','ghost',c.id,'移動分類')}${b('rename','','edit','ghost',c.id,'重新命名')}${b('fields','','settings','ghost',c.id,'設定欄位')}${b('deleteCat','','trash','danger',c.id,'刪除分類')}</div></div>`+tree(c.id,d+1)).join('')
+    <div class="actions">${b('moveFolder','','relocate','ghost',c.id,'移動分類')}${b('folderMenu','','more','ghost',c.id,'「'+c.name+'」的更多操作')}</div></div>`+tree(c.id,d+1)).join('')
   show('管理分類',s.doc.categories.length?`<p class="guide">拖曳名稱到兩列之間可排序，放到資料夾中央可移入。</p>
     <div data-top class="topDrop">${icon('folder')}最上層</div>`+tree('root'):'<p>還沒有分類。</p>',b('newcat','新增分類','plus','primary'))
 }
@@ -179,7 +179,6 @@ export async function editorAction(act,id){
     case 'batch':return batch()
     case 'deleteBatch':return deleteItems(picks())
     case 'deselect':s.groups[s.group]={};modal.close();return s.render()
-    case 'moveBatch':for(const p of picks()){p.cat=$('#destination').value;p.manual.push('cat')}modal.close();return s.commit()
     case 'addOffer':addOffer(v);break
     case 'delOffer':v.offers.splice(j,1);break
     case 'addSpec':v.rows.push({name:'',value:null,unit:''});break
@@ -203,7 +202,16 @@ export async function editorAction(act,id){
       return
     }
     case 'manage':return manage()
-    case 'newcat':return show('新增分類',`<label>上層分類<select id="parent">${opt('root','最上層','root')}${s.doc.categories.map(c=>opt(c.id,catLabel(c.id),s.cat)).join('')}</select></label><label>分類名稱<input id="catName" placeholder="例如 家具"></label>`,b('createCat','建立分類','','primary'))
+    case 'folderMenu':
+      show(category(id).name,`<div class="folderActions">
+        ${b('moveFolder','移動資料夾','relocate','ghost',id)}
+        ${b('newcat','新增子分類','plus','ghost',id)}
+        ${b('rename','重新命名','edit','ghost',id)}
+        ${b('fields','設定欄位','settings','ghost',id)}
+        <hr>${b('deleteCat','刪除資料夾','trash','danger',id)}
+      </div>`)
+      return
+    case 'newcat':return show('新增分類',`<label>上層分類<select id="parent">${opt('root','最上層',id||s.cat)}${s.doc.categories.map(c=>opt(c.id,catLabel(c.id),id||s.cat)).join('')}</select></label><label>分類名稱<input id="catName" placeholder="例如 家具"></label>`,b('createCat','建立分類','','primary'))
     case 'rename':return show('重新命名',`<label>分類名稱<input id="catName" value="${e(category(id).name)}"></label>`,b('createCat','儲存','','primary',id))
     case 'createCat':{
       const name=$('#catName').value.trim(), parent=id?category(id).parent:$('#parent').value
@@ -219,11 +227,11 @@ export async function editorAction(act,id){
     case 'deleteCat':case 'confirmCat':{
       const ids=descendants(s.doc,id), items=s.doc.products.filter(p=>ids.includes(p.cat))
       if(act==='deleteCat')return show('刪除「'+catLabel(id)+'」',`<p>將刪除本分類與 ${ids.length-1} 個子分類，影響 ${items.length} 件商品。</p>
-        <label>商品處理方式<select id="destination">${cats('root',ids)}${opt('delete','連同商品全部刪除')}</select></label><p>選擇其他分類即可保留商品並移入。</p>`,b('close','取消')+b('confirmCat','確認刪除','','danger',id))
+        <label>商品處理方式<select id="destination">${cats('root',ids)}${opt('@delete','連同商品全部刪除')}</select></label><p>預設保留商品並移到「未分類」，也可以選擇其他分類。</p>`,b('close','取消')+b('confirmCat','確認刪除','','danger',id))
       const to=$('#destination').value
-      if(to==='delete'&&!confirm('確定連同 '+items.length+' 件商品一起刪除？'))return
+      if(to==='@delete'&&!confirm('確定連同 '+items.length+' 件商品一起刪除？'))return
       s.beforeDelete()
-      if(to==='delete')s.doc.products=s.doc.products.filter(p=>!items.includes(p))
+      if(to==='@delete')s.doc.products=s.doc.products.filter(p=>!items.includes(p))
       else items.forEach(p=>{p.cat=to;p.manual.push('cat')})
       s.doc.categories=s.doc.categories.filter(c=>!ids.includes(c.id))
       if(ids.includes(s.cat))s.cat='all'

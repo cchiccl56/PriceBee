@@ -39,7 +39,7 @@ function categoryTree(){
         <button type="button" class="nav" data-act="cat" data-id="${id}" title="${e(name)}" ${id===s.cat?'aria-current="true"':''}>
           <i class="folderGrip">${icon('folder')}</i><span>${e(name)}</span><small>${counts.get(id)}</small>
         </button>
-        ${b('quickDelete','','trash','danger',id,'刪除「'+name+'」')}
+        ${b('folderMenu','','more','ghost',id,'「'+name+'」的更多操作')}
         ${nested?`<button type="button" class="disclosure" data-act="branch" data-id="${id}" aria-expanded="${open}" aria-label="${label}" title="${label}"></button>`:''}
       </div>${open?branch(id,depth+1):''}`
     }).join('')

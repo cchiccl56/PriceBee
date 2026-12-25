@@ -1,5 +1,6 @@
 import {esc as e,path} from './core.js'
 const icons={
+ back:'M20 12H4m7-7-7 7 7 7', nextFolder:'m9 6 6 6-6 6',
  star:'M12 2.5l3 6.1 6.8 1-4.9 4.8 1.2 6.7-6.1-3.2-6.1 3.2 1.2-6.7-4.9-4.8 6.8-1z',
  grip:'M9 5h.1M15 5h.1M9 12h.1M15 12h.1M9 19h.1M15 19h.1',
  relocate:'M3 18V5h7l2 3h9v4M3 18h6m3-1h9m-4-4 4 4-4 4',

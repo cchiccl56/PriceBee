@@ -186,10 +186,13 @@ def run(browser, base):
     assert loc('article').count()==10
     ready(page)
     click('batch')
-    loc('#destination').select_option('root')
+
     click('moveBatch')
+    loc('.destinations [data-id="@unfiled"]').click()
+    click('confirmMove')
     ready(page)
     click('manage')
+    loc('.catRow [data-act=folderMenu]').first.click()
     click('deleteCat')
     click('confirmCat')
     ready(page)

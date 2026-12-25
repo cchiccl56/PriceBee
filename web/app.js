@@ -4,7 +4,7 @@ import {render,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice,togg
 import {editorAction,editorInput,addPhotos,manage} from './editor.js'
 import {exchangeAction,readJson,fileChanged,preload} from './exchange.js'
 
-import {movePicker,chooseDestination,installDrag} from './organize.js'
+import {movePicker,browseFolder,confirmMove,installDrag} from './organize.js'
 
 let generation=0,saving=false,timer,undo,failed='',conflict=false,offline=false,initialized=false
 const draftKey='PriceBee-draft-v1'
@@ -120,9 +120,9 @@ function statusDialog(){
 async function act(act,id){
   switch(act){
     case 'favorite':return toggleFavorite(byId(id))
-    case 'moveItem':case 'moveFolder':return movePicker(act,id)
-    case 'destination':return chooseDestination(id)
-    case 'quickDelete':return editorAction('deleteCat',id)
+    case 'moveItem':case 'moveBatch':case 'moveFolder':return movePicker(act,id)
+    case 'browseFolder':case 'upFolder':return browseFolder(id)
+    case 'confirmMove':return confirmMove()
     case 'branch':return toggleBranch(id)
     case 'menu':if(matchMedia('(max-width: 800px)').matches)document.body.classList.toggle('open')
       else{s.doc.prefs.collapsed=!s.doc.prefs.collapsed;commit()}return
