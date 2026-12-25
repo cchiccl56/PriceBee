@@ -1,4 +1,4 @@
-import {esc as e,selected,emptyOffer,move,exchange} from './core.js'
+import {esc as e,selected,rememberChoice,addOffer,move,exchange} from './core.js'
 import {s,$,btn as b,byId,api,modal,toast,show,zoom,turn,saveFile,category} from './ui.js'
 import {render,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice} from './view.js'
 import {editorAction,editorInput,addPhotos} from './editor.js'
@@ -73,6 +73,7 @@ async function boot(){
       s.dirty=true;conflict=draft.rev!==data.rev
       data.doc=draft.doc;data.rev=draft.rev
     }
+    s.group=data.doc.prefs.activeGroup==='B'?1:0
     apply(data);initialized=true
     if(draft&&!conflict)changed()
     if(conflict)statusDialog()
@@ -85,14 +86,18 @@ async function boot(){
 async function poll(){
   if(!initialized||document.hidden||saving)return
   try{
+    const version=s.rev
     const info=await api('version')
+    if(saving||version!==s.rev)return
     offline=false
     if(info.rev!==s.rev){
       if(s.dirty){conflict=true}
       else if(!modal.open&&!$('#zoom').open&&!document.activeElement.matches('input,textarea,select')){
         const fresh=await api('state')
-        if(!s.dirty&&!modal.open&&!saving){
-          s.groups=[{},{}];apply(fresh);toast('已載入其他裝置的修改，請重新勾選通路')
+        if(!s.dirty&&!modal.open&&!saving&&s.rev===version&&fresh.rev>version){
+          const ids=new Set(fresh.doc.products.map(p=>p.id))
+          for(const group of s.groups)for(const id of Object.keys(group))if(!ids.has(id))delete group[id]
+          apply(fresh);toast('已同步其他裝置的修改')
         }
       }
     }else if(s.dirty&&!failed)flush()
@@ -176,9 +181,9 @@ document.addEventListener('input',ev=>{
   if(key==='note')p.note=el.value||null
   else{
     if(!el.validity.valid){el.reportValidity();return}
-    const a=selected(p,s.groups[s.group][p.id])
+    const a=selected(p,s.group)
     if(!a)return
-    if(!a.o){a.o=emptyOffer();a.v.offers.push(a.o)}
+    if(!a.o)a.o=addOffer(a.v)
     a.o.price=el.value===''?null:Number(el.value)
     field=a.i?'variants':'offers'
   }
@@ -191,14 +196,18 @@ document.addEventListener('change',ev=>{
   if(el.type==='file')return fileChanged(el).catch(report)
   if(el.dataset.pick){
     const g=s.groups[s.group]
-    if(el.checked)g[el.dataset.pick]=''
+    if(el.checked)g[el.dataset.pick]=true
     else delete g[el.dataset.pick]
     refreshChoice(byId(el.dataset.pick),s.group)
   }
   if(el.dataset.select){
     const group=Number(el.dataset.group)
-    s.groups[group][el.dataset.select]=el.value
-    refreshChoice(byId(el.dataset.select),group)
+    const p=byId(el.dataset.select)
+    rememberChoice(p,group,el.value)
+    s.groups[group][p.id]=true
+    s.doc.prefs.activeGroup=s.group?'B':'A'
+    changed()
+    refreshChoice(p,group)
   }
   if(['density','sort'].includes(el.id)){s.doc.prefs[el.id]=el.value;commit()}
   if(el.id==='hide'){s.hide=el.checked;drawRows()}
@@ -207,7 +216,7 @@ document.addEventListener('change',ev=>{
     const p=byId(el.closest('article').dataset.p)
     const select=el.closest('article').querySelector('[data-select]')
     if(!el.validity.valid)drawRows()
-    else if(select)select.selectedOptions[0].textContent=selected(p,select.value).label
+    else if(select)select.selectedOptions[0].textContent=selected(p,s.group).label
   }
 })
 let drag

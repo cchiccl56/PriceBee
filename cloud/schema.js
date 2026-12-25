@@ -44,6 +44,28 @@ function quoteOf(x){
   }
   return out
 }
+// These flags are private app data, accepted only in a saved library or backup.
+function readPreferences(raw,p){
+  const used=new Set()
+  function copy(from,to){
+    const flags=from.preferredFor
+    if(flags==null)return
+    ok(['A','B','AB'].includes(flags),'規格偏好格式有誤')
+    for(const group of flags){
+      ok(!used.has(group),'同組商品有多筆預設報價')
+      used.add(group)
+    }
+    to.preferredFor=flags
+  }
+  function offers(src,dest){
+    dest.offers.forEach((o,i)=>copy(src.offers[i],o))
+  }
+  offers(raw,p)
+  p.variants.forEach((v,i)=>{
+    if(v.offers.length)offers(raw.variants[i],v)
+    else copy(raw.variants[i],v)
+  })
+}
 function itemOf(raw,local=false,variant=false){
   const x=record(raw)
   const p={name:str(x.name,true,variant?'款式名稱':'商品名稱'),model:str(x.model),specs:specsOf(x.specs),
@@ -63,7 +85,10 @@ function itemOf(raw,local=false,variant=false){
   for(const k of ['pros','cons','warnings'])analysis[k]=list(a[k]).map(v=>str(v,true))
   Object.assign(p,{analysis,note:str(x.note),brand:str(x.brand),source_url:urlOf(x.source_url),
     variants:list(x.variants).map(v=>itemOf(v,local,true))})
-  if(local)Object.assign(p,{id:id(x.id),cat:id(x.cat),manual:[...new Set(list(x.manual).map(k=>str(k,true)))]})
+  if(local){
+    Object.assign(p,{id:id(x.id),cat:id(x.cat),manual:[...new Set(list(x.manual).map(k=>str(k,true)))]})
+    readPreferences(x,p)
+  }
   else{
     p.category_path=list(x.category_path).map(n=>str(n,true,'分類名稱'))
     ok(p.category_path.length<=64,'分類層級過多')
@@ -101,6 +126,7 @@ function docOf(x){
   for(const [k,vals] of Object.entries({mode:['grid','list','compare'],density:['normal','small','large'],theme:['light','dark'],sort:['manual','name','brand']}))
     if(vals.includes(src[k]))prefs[k]=src[k]
   prefs.collapsed=src.collapsed===true
+  if(['A','B'].includes(src.activeGroup))prefs.activeGroup=src.activeGroup
   return {categories,products,prefs,fields:fieldsOf(x.fields)}
 }
 const refsOf=doc=>new Set(doc.products.flatMap(p=>[p,...p.variants].flatMap(v=>v.images.map(i=>i.file).filter(Boolean))))

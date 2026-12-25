@@ -1,7 +1,7 @@
-import {esc as e,fmt,money,options,selected,images,totals,descendants} from './core.js'
+import {esc as e,fmt,money,options,selected,choiceKey,images,totals,descendants} from './core.js'
 import {s,$,btn as b,icon,opt,catLabel,category,photo,picks,show} from './ui.js'
 const groupName=g=>g?'B':'A'
-const getChoice=(p,g=s.group)=>selected(p,s.groups[g][p.id])
+const getChoice=(p,g=s.group)=>selected(p,g)
 // Expansion belongs to this tab. Reopening PriceBee starts at the top level.
 const expanded=new Set()
 const emptyArt=`<svg class="art" viewBox="0 0 270 150" aria-hidden="true">
@@ -72,7 +72,7 @@ export function visible(){
   return sort==='name'||sort==='brand'?rows.sort((a,b)=>(a[sort]||'').localeCompare(b[sort]||'','zh-TW')):rows
 }
 function selector(p,g=s.group){
-  const list=options(p), key=s.groups[g][p.id]
+  const list=options(p), key=choiceKey(selected(p,g,list))
   return list.length===1?`<div class="choice">${e(list[0].i?list[0].v.name:'商品本身')} · ${e(list[0].o?.merchant||'通路未知')}</div>`:
   `<select aria-label="規格與通路" data-select="${p.id}" data-group="${g}">${opt('','請選擇規格與通路',key)}${list.map(a=>opt(a.i+':'+a.j,a.label,key)).join('')}</select>`
 }
@@ -153,7 +153,7 @@ export function refreshChoice(p,g){
   }
   if(g!==s.group)return
   const select=$(`#rows [data-select="${p.id}"]`)
-  if(select)select.value=s.groups[g][p.id]||''
+  if(select)select.value=choiceKey(a)
   const article=$(`#rows article[data-p="${p.id}"]`)
   if(article){
     const chosen=Object.hasOwn(s.groups[g],p.id)

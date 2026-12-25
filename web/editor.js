@@ -1,4 +1,4 @@
-import {esc as e,clone,newProduct,emptyVariant,emptyOffer,move,ensure,norm,path,descendants} from './core.js'
+import {esc as e,clone,newProduct,emptyVariant,emptyOffer,addOffer,move,ensure,norm,path,descendants} from './core.js'
 import {s,$,btn as b,catLabel,byId,category,cats,show,toast,api,photo,upload,zoom,modal,opt,picks} from './ui.js'
 
 let draft,orig,fields,fieldCat,uploads=0
@@ -96,7 +96,6 @@ async function saveEditor(){
   }
   if(orig)Object.assign(orig,p)
   else s.doc.products.unshift(p)
-  for(const g of s.groups)if(Object.hasOwn(g,p.id))g[p.id]=''
   s.editing=false;modal.close();s.commit()
 }
 export async function editorInput(el){
@@ -177,7 +176,7 @@ export async function editorAction(act,id){
     case 'deleteBatch':return deleteItems(picks())
     case 'deselect':s.groups[s.group]={};modal.close();return s.render()
     case 'moveBatch':for(const p of picks()){p.cat=$('#destination').value;p.manual.push('cat')}modal.close();return s.commit()
-    case 'addOffer':v.offers.push(emptyOffer());break
+    case 'addOffer':addOffer(v);break
     case 'delOffer':v.offers.splice(j,1);break
     case 'addSpec':v.rows.push({name:'',value:null,unit:''});break
     case 'delSpec':if(v.rows[j].value!=null&&!confirm('移除已填寫的規格？'))return

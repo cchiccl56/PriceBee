@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createServer} from 'node:http'
 import {archive,readZip} from './storage.js'
+import {selected,rememberChoice,choiceKey,exchange,merge,addOffer} from '../web/core.js'
 import worker from '../dist/server/index.js'
 import {dirname,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -43,6 +44,41 @@ assert.equal((await state('second')).doc.products.length,0)
 assert.equal((await call('/api/state','PUT',{rev:1,doc})).status,200)
 assert.equal((await call('/api/state','PUT',{rev:1,doc})).status,409)
 assert.equal((await call('/api/version')).status,200)
+const preferred=structuredClone(doc)
+const p=preferred.products[0]
+p.variants[0].offers.push({merchant:'B',currency:'TWD',price:88})
+p.variants.push({name:'小',offers:[]})
+preferred.prefs.activeGroup='B'
+rememberChoice(p,0,'1:1')
+rememberChoice(p,1,'2:0')
+assert.equal((await call('/api/state','PUT',{rev:2,doc:preferred})).status,200)
+const saved=(await state()).doc, item=saved.products[0]
+assert.equal(saved.prefs.activeGroup,'B')
+assert.equal(selected(item,0).o.merchant,'B')
+assert.equal(selected(item,1).v.name,'小')
+assert(!JSON.stringify(exchange(saved,[item],true)).includes('preferredFor'))
+const external=await (await call('/api/preview','POST',{schema_version:1,products:[{...item,images:[]}]})).json()
+assert(external.rows[0].p,external.rows[0].error)
+assert(!JSON.stringify(external).includes('preferredFor'))
+const merged=merge(item,external.rows[0].p,false)
+assert.equal(selected(merged,0).o.merchant,'B')
+item.variants[0].offers.shift()
+assert.equal(choiceKey(selected(item,0)),'1:0')
+assert.equal(selected(item,0).o.merchant,'B')
+addOffer(item.variants[1]).price=45
+assert.equal(selected(item,1).o.price,45)
+rememberChoice(item,1,'1:0')
+assert.equal(selected(item,0).o.preferredFor,'AB')
+rememberChoice(item,0,'')
+assert.equal(selected(item,0),undefined)
+assert.equal(selected(item,1).o.merchant,'B')
+item.variants[0].offers.pop()
+assert.equal(selected(item,1),undefined)
+rememberChoice(item,0,'0:0')
+assert.equal((await call('/api/state','PUT',{rev:3,doc:saved})).status,200)
+assert.equal(selected((await state()).doc.products[0],0).o.price,10)
+assert.equal((await state('second')).doc.products.length,0)
+console.log('PASS private A/B preferences, reordering, re-import, clear and device reload')
 const zip=archive()
 zip.add('manifest.json',new TextEncoder().encode(JSON.stringify({pricebee:1,doc})))
 zip.add('photos/'+file+'.png',photo)

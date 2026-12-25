@@ -80,6 +80,32 @@ def identifier(x):
     return x
 
 
+def read_preferences(raw, result):
+    """Read internal backup/state flags, never external product imports."""
+    used = set()
+
+    def copy_flags(source, dest):
+        flags = source.get("preferredFor")
+        if flags is None:
+            return
+        check(flags in ("A", "B", "AB"), "規格偏好格式有誤")
+        check(used.isdisjoint(flags), "同組商品有多筆預設報價")
+        used.update(flags)
+        dest["preferredFor"] = flags
+
+    def offers(source, dest):
+        for i, item in enumerate(dest["offers"]):
+            copy_flags(source["offers"][i], item)
+
+    offers(raw, result)
+    for i, variant in enumerate(result["variants"]):
+        source = raw["variants"][i]
+        if variant["offers"]:
+            offers(source, variant)
+        else:
+            copy_flags(source, variant)
+
+
 def product(raw, internal=False, variant=False):
     x = obj(raw)
     out = dict(name=string(x.get("name"), True, "款式名稱" if variant else "商品名稱"),
@@ -104,6 +130,7 @@ def product(raw, internal=False, variant=False):
                analysis=analysis, note=string(x.get("note")),
                variants=[product(v, internal, True) for v in seq(x.get("variants"))])
     if internal:
+        read_preferences(x, out)
         out.update(id=identifier(x.get("id")), cat=identifier(x.get("cat")),
                    manual=[string(k, True) for k in seq(x.get("manual"))])
     else:
@@ -146,7 +173,7 @@ def document(data):
             key = parents[key]
     check(all(p["cat"] == "root" or p["cat"] in parents for p in products), "商品分類不存在")
     pref = obj(data["prefs"])
-    options = dict(mode=["grid", "list", "compare"], density=["normal", "large", "small"],
+    options = dict(activeGroup=["A", "B"], mode=["grid", "list", "compare"], density=["normal", "large", "small"],
                    theme=["light", "dark"], sort=["manual", "name", "brand"])
     prefs = {k: pref[k] for k in options if pref.get(k) in options[k]}
     prefs["collapsed"] = pref.get("collapsed") is True

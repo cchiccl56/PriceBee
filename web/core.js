@@ -14,9 +14,32 @@ export const options = p => [p,...p.variants].flatMap((v,i)=>{
   return (v.offers.length?v.offers:[null]).map((o,j)=>({v,o,i,j,
     label:(i?v.name:'商品本身')+' · '+(o?.merchant||'通路未知')+' · '+money(o?.price,o?.currency)}))
 })
-export function selected(p,choice){
-  const opts=options(p)
-  return opts.length===1?opts[0]:opts.find(a=>a.i+':'+a.j===choice)
+// Keep positional keys in the dropdown only. An offer carries its own
+// preference even if other offers are deleted or moved.
+export const choiceKey=a=>a?a.i+':'+a.j:''
+const groupName=g=>g===1?'B':'A'
+export function selected(p,group,list=options(p)){
+  if(list.length===1)return list[0]
+  return list.find(a=>(a.o||a.v).preferredFor?.includes(groupName(group)))
+}
+export function rememberChoice(p,group,key){
+  const name=groupName(group)
+  for(const a of options(p)){
+    const entry=a.o||a.v
+    let flags=(entry.preferredFor||'').replace(name,'')
+    if(choiceKey(a)===key)flags=flags?'AB':name
+    if(flags)entry.preferredFor=flags
+    else delete entry.preferredFor
+  }
+}
+export function addOffer(v){
+  const offer=emptyOffer()
+  if(!v.offers.length&&v.preferredFor){
+    offer.preferredFor=v.preferredFor
+    delete v.preferredFor
+  }
+  v.offers.push(offer)
+  return offer
 }
 export function totals(rows){
   const sums=new Map()
@@ -87,6 +110,10 @@ export function merge(old,p,overwrite){
         else if(k==='variants'){
           match.images=combinePhotos(match.images,fresh.images)
           match.offers=merge({...match,manual:[]},{offers:fresh.offers},false).offers
+          if(match.preferredFor&&match.offers.length){
+            if(match.offers.length===1)match.offers[0].preferredFor=match.preferredFor
+            delete match.preferredFor
+          }
         }else Object.assign(match,Object.fromEntries(Object.entries(fresh).filter(([,x])=>filled(x))))
       }
     }else mixed[k]=v
@@ -115,7 +142,11 @@ export function exchange(doc,rows,notes){
     p.source_url=publicUrl(p.source_url)
     p.analysis.source_urls=p.analysis.source_urls.filter(publicUrl)
     for(const v of [p,...p.variants]){
-      for(const o of v.offers)o.url=publicUrl(o.url)
+      delete v.preferredFor
+      for(const o of v.offers){
+        delete o.preferredFor
+        o.url=publicUrl(o.url)
+      }
       const before=v.images.length
       v.images=v.images.filter(i=>publicUrl(i.url))
         .map(({url,alt})=>({url,alt}))

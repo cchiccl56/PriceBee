@@ -66,6 +66,22 @@ class PriceBee(unittest.TestCase):
         self.assertNotIn("file", p["images"][0])
         self.assertIsNone(product({"name":"測試","offers":[{}]})["offers"][0]["currency"])
 
+    def test_preferences(self):
+        item = dict(name="桌子", id="desk", cat="root", offers=[dict(preferredFor="A")],
+                    variants=[dict(name="白", preferredFor="B")])
+        doc = dict(EMPTY, products=[item], prefs=dict(activeGroup="B"))
+        self.assertEqual(self.put(self.client, doc).status_code, 200)
+        other = self.app.test_client()
+        self.login(other)
+        saved = other.get("/api/state", base_url=BASE).json["doc"]
+        self.assertEqual(saved["prefs"]["activeGroup"], "B")
+        self.assertEqual(saved["products"][0]["offers"][0]["preferredFor"], "A")
+        self.assertEqual(saved["products"][0]["variants"][0]["preferredFor"], "B")
+        self.assertNotIn("preferredFor", json.dumps(product(item)))
+        item["variants"][0]["preferredFor"] = "A"
+        with self.assertRaises(ValueError):
+            document(doc)
+
     def test_contract(self):
         for invalid in (dict(name=" "), dict(name="A",offers=[dict(price=True)]),
                         dict(name="A",offers=[dict(currency="QQQ")]), dict(name="A",specs={"a":[]}),

@@ -115,6 +115,13 @@ def run(browser, base):
     page.reload()
     ready(page)
     assert loc('[data-quick=note]').first.input_value()=='個人修改'
+    assert loc('[data-select]').first.input_value() == '1:1'
+    assert not loc('[data-pick]').first.is_checked()
+    assert loc('[data-quick=price]').first.input_value() == '555'
+    mobile.reload()
+    ready(mobile)
+    assert mobile.locator('[data-select]').first.input_value() == '1:1'
+    assert not mobile.locator('[data-pick]').first.is_checked()
     click("import")
     loc('#jsonFile').set_input_files(ROOT/"samples/demo.json")
     loc('.dup').first.wait_for()
@@ -123,7 +130,8 @@ def run(browser, base):
     click('applyImport')
     ready(page)
     assert loc('article').count()==10
-    loc('[data-select]').first.select_option("1:1")
+    assert loc('[data-select]').first.input_value()=='1:1'
+    loc('[data-pick]').first.check()
     assert loc('[data-quick=price]').first.input_value()=='555'
     assert loc('[data-quick=note]').first.input_value()=='個人修改'
     loc('[data-pick]').nth(1).check()
@@ -167,6 +175,7 @@ def run(browser, base):
     with zipfile.ZipFile(archive) as z:
         assert len(z.namelist())==3
         doc=json.loads(z.read('manifest.json'))['doc']
+        assert doc['products'][0]['variants'][0]['offers'][1]['preferredFor']=='A'
         img=doc['products'][0]['images'][0]
         assert Image.open(BytesIO(z.read('photos/'+img['file']+'.webp'))).getpixel((1,1))[1]>100
     click('close')
@@ -192,6 +201,8 @@ def run(browser, base):
     ready(page)
     assert loc('article').count()==10
     assert loc('article img').first.evaluate("el=>el.naturalWidth")==120
+    assert loc('[data-select]').first.input_value()=='1:1'
+    assert not loc('[data-pick]').first.is_checked()
     print('PASS image upload, cover, zoom, ZIP, delete/undo, move, category deletion and restore')
     mobile.reload()
     ready(mobile)
@@ -212,6 +223,7 @@ def run(browser, base):
     output=json.loads(event.value.path().read_text(encoding='utf-8'))
     assert output['products'][0]['note']=='個人修改'
     assert 'id' not in output['products'][0]
+    assert 'preferredFor' not in json.dumps(output)
     assert output['products'][0]['variants'][0]['offers'][1]['price']==555
     click('import')
     loc('#json').fill(json.dumps(output))

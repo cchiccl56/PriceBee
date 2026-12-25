@@ -68,7 +68,6 @@ async function preview(){
 function applyImport(){
   const doc=structuredClone(s.doc)
   let n=0,replaced=false
-  const changed=[]
   for(const el of modal.querySelectorAll('[data-row]')){
     const row=rows[el.dataset.row]
     const [action,target]=(el.querySelector('.dup')?.value||'new').split(':')
@@ -86,13 +85,11 @@ function applyImport(){
       if(i<0)throw Error('合併對象已排除，請保留為不同商品或重新勾選對象')
       if(action==='replace')replaced=true
       doc.products[i]=merge(doc.products[i],p,action==='replace')
-      changed.push(target)
     }else doc.products.push(p)
     n++
   }
   if(!n)throw Error('請勾選至少一件商品，重複商品預設略過')
   if(replaced&&!confirm('確定完全覆蓋指定商品？原有照片、手動價格與個人備註都可能遺失。'))return
-  for(const g of s.groups)for(const k of changed)if(Object.hasOwn(g,k))g[k]=''
   s.doc=doc;s.cat='all';s.query='';if(s.doc.prefs.mode==='compare')s.doc.prefs.mode='grid'
   modal.close();s.commit();toast('已加入或更新 '+n+' 件商品')
 }
@@ -111,7 +108,7 @@ export async function fileChanged(el){
 }
 export async function exchangeAction(act,id){
   switch(act){
-    case 'help':return show('開始使用 PriceBee',help+'<p>先在卡片勾選商品，再切換到比較。用 A 組和 B 組建立不同搭配，按「加總」查看明細。兩組勾選僅保留至重新整理。</p><p>選擇左側分類後，可透過「顯示欄位」設定卡片規格。</p>',b('copy','複製 GPT 指令','copy')+b('import','匯入商品','','primary'))
+    case 'help':return show('開始使用 PriceBee',help+'<p>先在卡片勾選商品，再切換到比較。用 A 組和 B 組建立不同搭配，按「加總」查看明細。</p><p>兩組會分別記住規格與通路。取消勾選或重新整理只會移除暫時的比較勾選。要清除已記住的選擇，請選回「請選擇規格與通路」。</p><p>選擇左側分類後，可透過「顯示欄位」設定卡片規格。</p>',b('copy','複製 GPT 指令','copy')+b('import','匯入商品','','primary'))
     case 'copy':
       if(!promptText)await preload()
       if(!promptText)throw Error('請重新登入後再試')
