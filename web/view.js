@@ -81,39 +81,52 @@ export const photosOf=p=>{
   const a=getChoice(p)
   return a?.i?[...a.v.images,...p.images]:images(p)
 }
-function card(p){
-  const a=getChoice(p), chosen=Object.hasOwn(s.groups[s.group],p.id)
+function cardSpecs(p,a){
   const entries=specs(p,a), fields=(category(p.cat)||s.doc).fields
   const keys=fields.length?fields.filter(f=>f.show).map(f=>f.name):Object.keys(entries).slice(0,4)
+  return keys.map(k=>`<span>${e(k)} ${e(fmt(entries[k]))}</span>`).join('')
+}
+function cardPrice(a){
+  return a?`<div data-price class="price"><strong>${e(a.o?a.o.currency||'幣別未知':'TWD')}</strong><input type="number" min="0" step="any" inputmode="decimal" data-quick="price" aria-label="價格" placeholder="價格未知" value="${a.o?.price??''}"></div>`:'<p data-price class="muted">選擇後可編輯價格</p>'
+}
+function card(p){
+  const a=getChoice(p), chosen=Object.hasOwn(s.groups[s.group],p.id)
   const imgs=photosOf(p)
   return `<article data-p="${p.id}" class="${chosen?'chosen':''}" draggable="${s.doc.prefs.sort==='manual'}">
    <div class="visual"><button class="pic" data-act="zoom" data-id="${p.id}">${photo(imgs[0])}</button>
    <input type="checkbox" aria-label="勾選 ${e(p.name)}" data-pick="${p.id}" ${chosen?'checked':''}>
-   ${imgs.length>1?`<small>${imgs.length} 張</small>`:''}</div>
+   <small ${imgs.length>1?'':'hidden'}>${imgs.length} 張</small></div>
    <div class="info"><div class="row"><small>${e([p.brand,p.model].filter(Boolean).join(' · ')||catLabel(p.cat))}</small>
    ${b('edit','','edit','ghost',p.id,'編輯商品')}</div>
    ${b('edit',p.name,'','name',p.id)}${selector(p)}
-   ${a?`<div class="price"><strong>${e(a.o?a.o.currency||'幣別未知':'TWD')}</strong><input type="number" min="0" step="any" inputmode="decimal" data-quick="price" aria-label="價格" placeholder="價格未知" value="${a.o?.price??''}"></div>`:'<p class="muted">選擇後可編輯價格</p>'}
-   <div class="specs">${keys.map(k=>`<span>${e(k)} ${e(fmt(entries[k]))}</span>`).join('')}</div>
+   ${cardPrice(a)}
+   <div class="specs">${cardSpecs(p,a)}</div>
    <textarea data-quick="note" rows="1" aria-label="個人備註" placeholder="＋ 加入個人備註">${e(p.note)}</textarea></div></article>`
 }
-function comparison(rows){
-  if(rows.length<2)return '<div class="empty"><h2>先勾選兩件以上商品</h2><p>在卡片或清單中勾選，可跨分類比較。</p>'+b('mode','回到卡片','grid','','grid')+'</div>'
+const tr=(title,cells,raw=false)=>`<tr><th>${e(title)}</th>${cells.map(x=>`<td>${raw?x:e(fmt(x))}</td>`).join('')}</tr>`
+function comparisonValues(rows){
   const choices=rows.map(p=>getChoice(p)), specsList=rows.map((p,i)=>specs(p,choices[i]))
-  const tr=(title,cells,raw=false)=>`<tr><th>${e(title)}</th>${cells.map(x=>`<td>${raw?x:e(fmt(x))}</td>`).join('')}</tr>`
   const keys=[...new Set(specsList.flatMap(o=>Object.keys(o)))]
   const offers=Object.entries({price:'商品價格',shipping:'運費',installation:'安裝費',price_note:'價格條件'}).map(([k,n])=>tr(n,choices.map(a=>k==='price_note'?a?.o?.[k]:money(a?.o?.[k],a?.o?.currency)))).join('')
-  return `<label class="inline"><input type="checkbox" id="hide" ${s.hide?'checked':''}>隱藏相同規格</label>
-  <div class="scroll"><table>${tr('商品',rows.map(p=>b('edit',p.name,'','name',p.id)+b('removePick','移除','','ghost',p.id)),true)}
-  ${tr('照片',rows.map(p=>`<button class="pic" data-act="zoom" data-id="${p.id}">${photo(photosOf(p)[0])}</button>`),true)}
-  ${tr('規格與通路',rows.map(p=>selector(p)),true)}${tr('品牌',rows.map(p=>p.brand))}${tr('型號',rows.map((p,i)=>choices[i]?.v.model||p.model))}
+  return `${tr('品牌',rows.map(p=>p.brand))}${tr('型號',rows.map((p,i)=>choices[i]?.v.model||p.model))}
   ${offers}${keys.map(k=>{
     const vals=specsList.map(o=>Object.hasOwn(o,k)?o[k]:null)
     if(s.hide && vals[0]!=null && vals.every(x=>JSON.stringify(x)===JSON.stringify(vals[0])))return ''
     return tr(k,vals)
   }).join('')}
   ${[['pros','GPT 優點'],['cons','GPT 缺點'],['consumer_reviews','消費者評價'],['warnings','注意事項']].map(([k,n])=>tr(n,rows.map(p=>Array.isArray(p.analysis[k])?p.analysis[k].join('\n'):p.analysis[k]))).join('')}
-  ${tr('個人備註',rows.map(p=>p.note))}</table></div>`
+  ${tr('個人備註',rows.map(p=>p.note))}`
+}
+function comparison(rows){
+  if(rows.length<2)return '<div class="empty"><h2>先勾選兩件以上商品</h2><p>在卡片或清單中勾選，可跨分類比較。</p>'+b('mode','回到卡片','grid','','grid')+'</div>'
+  return `<label class="inline"><input type="checkbox" id="hide" ${s.hide?'checked':''}>隱藏相同規格</label>
+  <div class="scroll"><table><thead>${tr('商品',rows.map(p=>b('edit',p.name,'','name',p.id)+b('removePick','移除','','ghost',p.id)),true)}
+  ${tr('照片',rows.map(p=>`<button class="pic" data-act="zoom" data-id="${p.id}">${photo(photosOf(p)[0])}</button>`),true)}
+  ${tr('規格與通路',rows.map(p=>selector(p)),true)}</thead>
+  <tbody>${comparisonValues(rows)}</tbody></table></div>`
+}
+function feeRows(o){
+  return ['價格','運費','安裝費'].map((n,i)=>`<p class="row">${n}<b>${e(money(o?.[['price','shipping','installation'][i]],o?.currency))}</b></p>`).join('')
 }
 export function groupSummary(g){
   const {amounts,incomplete}=totals(picks(g).map(p=>getChoice(p,g)))
@@ -121,12 +134,42 @@ export function groupSummary(g){
 }
 export function summary(){
   show('A／B 組合比較',`<p>各幣別分開加總，含已知運費與安裝費。未知費用、幣別或未選通路皆不計入。</p><div class="duo">${[0,1].map(g=>
-    `<div><h3>組合 ${groupName(g)} · ${picks(g).length} 件</h3>${groupSummary(g)}
+    `<div><h3>組合 ${groupName(g)} · ${picks(g).length} 件</h3><div data-total="${g}">${groupSummary(g)}</div>
     ${picks(g).map(p=>{
       const o=getChoice(p,g)?.o
       return `<div class="block"><div class="row"><b>${e(p.name)}</b>${b('removePick','','close','ghost',g+'|'+p.id,'取消勾選')}</div>${selector(p,g)}
-        ${['價格','運費','安裝費'].map((n,i)=>`<p class="row">${n}<b>${e(money(o?.[['price','shipping','installation'][i]],o?.currency))}</b></p>`).join('')}</div>`
+        <div class="fees">${feeRows(o)}</div></div>`
     }).join('')}</div>`).join('')}</div>`,b('close','完成','','primary'),true)
+}
+// Keep the active select and its scrolling ancestors mounted during a quote change.
+export function refreshChoice(p,g){
+  const a=getChoice(p,g)
+  const count=$(`[data-act="group"][data-id="${g}"] span`)
+  count.textContent=groupName(g)+' 組 '+picks(g).length
+  const entry=$(`#modal[open] [data-group="${g}"][data-select="${p.id}"]`)
+  if(entry){
+    entry.closest('.block').querySelector('.fees').innerHTML=feeRows(a?.o)
+    $(`#modal [data-total="${g}"]`).innerHTML=groupSummary(g)
+  }
+  if(g!==s.group)return
+  const select=$(`#rows [data-select="${p.id}"]`)
+  if(select)select.value=s.groups[g][p.id]||''
+  const article=$(`#rows article[data-p="${p.id}"]`)
+  if(article){
+    const chosen=Object.hasOwn(s.groups[g],p.id)
+    article.classList.toggle('chosen',chosen)
+    article.querySelector('[data-pick]').checked=chosen
+    article.querySelector('[data-price]').outerHTML=cardPrice(a)
+    article.querySelector('.specs').innerHTML=cardSpecs(p,a)
+    const badge=article.querySelector('.visual small'),n=photosOf(p).length
+    badge.hidden=n<2
+    badge.textContent=n+' 張'
+  }
+  const pic=$(`#rows .pic[data-id="${p.id}"]`)
+  if(pic)pic.innerHTML=photo(photosOf(p)[0])
+  const values=$('#rows table tbody')
+  if(values)values.innerHTML=comparisonValues(picks())
+  drawBar()
 }
 export function drawRows(){
   const {density,mode}=s.doc.prefs, rows=visible()
@@ -157,6 +200,6 @@ export function render(){
    <select id="sort" aria-label="商品排序">${[['manual','手動排序'],['name','名稱排序'],['brand','品牌排序']].map(([k,n])=>opt(k,n,sort)).join('')}</select>`:''}</div>
    <div class="actions"><div class="segment">${[0,1].map(g=>b('group',groupName(g)+' 組 '+picks(g).length,'',s.group===g?'on':'',g)).join('')}</div>${b('summary','加總','','')}</div></div>
    <div id="rows"></div></div><div id="bar"></div></main>`
-  $('aside nav').scrollTop=scroll
   drawRows();drawBar();s.updateStatus()
+  $('aside nav').scrollTop=scroll
 }

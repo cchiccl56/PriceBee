@@ -116,9 +116,9 @@ th,td{text-align:left;padding:14px;border-right:1px solid var(--line);border-bot
 td{min-width:235px;max-width:350px}
 td select{width:205px}
 th{position:sticky;left:0;background:var(--soft);min-width:114px;z-index:1}
-tr:first-child>*{position:sticky;top:0;background:var(--paper);z-index:2}
-tr:first-child th{z-index:3;background:var(--soft)}
-tr:first-child .ghost{font-size:12px;color:var(--dim);padding:3px;min-height:25px}
+thead tr:first-child>*{position:sticky;top:0;background:var(--paper);z-index:2}
+thead tr:first-child th{z-index:3;background:var(--soft)}
+thead tr:first-child .ghost{font-size:12px;color:var(--dim);padding:3px;min-height:25px}
 dialog{padding:0;width:min(640px,94vw);border:1px solid var(--line);border-radius:20px;color:inherit;background:var(--paper);box-shadow:0 20px 80px #15120e30;max-height:90dvh}
 dialog[open]{display:flex;flex-direction:column}
 dialog.wide{width:min(900px,95vw)}

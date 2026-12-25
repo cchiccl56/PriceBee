@@ -1,6 +1,6 @@
 import {esc as e,selected,emptyOffer,move,exchange} from './core.js'
 import {s,$,btn as b,byId,api,modal,toast,show,zoom,turn,saveFile,category} from './ui.js'
-import {render,drawRows,drawBar,photosOf,summary,toggleBranch} from './view.js'
+import {render,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice} from './view.js'
 import {editorAction,editorInput,addPhotos} from './editor.js'
 import {exchangeAction,readJson,fileChanged,preload} from './exchange.js'
 
@@ -193,12 +193,12 @@ document.addEventListener('change',ev=>{
     const g=s.groups[s.group]
     if(el.checked)g[el.dataset.pick]=''
     else delete g[el.dataset.pick]
-    render()
+    refreshChoice(byId(el.dataset.pick),s.group)
   }
   if(el.dataset.select){
-    const g=s.groups[el.dataset.group]
-    g[el.dataset.select]=el.value
-    render();if(modal.open)summary()
+    const group=Number(el.dataset.group)
+    s.groups[group][el.dataset.select]=el.value
+    refreshChoice(byId(el.dataset.select),group)
   }
   if(['density','sort'].includes(el.id)){s.doc.prefs[el.id]=el.value;commit()}
   if(el.id==='hide'){s.hide=el.checked;drawRows()}
