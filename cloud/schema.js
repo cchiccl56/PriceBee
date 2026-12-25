@@ -87,6 +87,7 @@ function itemOf(raw,local=false,variant=false){
     variants:list(x.variants).map(v=>itemOf(v,local,true))})
   if(local){
     Object.assign(p,{id:id(x.id),cat:id(x.cat),manual:[...new Set(list(x.manual).map(k=>str(k,true)))]})
+    if(x.favorite===true)p.favorite=true
     readPreferences(x,p)
   }
   else{

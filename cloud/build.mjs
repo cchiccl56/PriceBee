@@ -21,7 +21,7 @@ add('/assets/bee.svg','web/bee.svg','image/svg+xml')
 for(const size of [192,512])add('/assets/icon-'+size+'.png','web/icon-'+size+'.png','image/png')
 add('/assets/app.webmanifest','web/app.webmanifest','application/manifest+json')
 add('/assets/app.css','web/app.css','text/css',css=>css+'\nbody{font-size:1rem} #status{font-size:.875rem} .cloud-link{font-weight:600}')
-for(const name of ['core','editor','exchange','view','app','ui']){
+for(const name of ['core','organize','editor','exchange','view','app','ui']){
   add('/assets/'+name+'.js','web/'+name+'.js','application/javascript',text=>{
     if(name==='ui'){
       text="import {cloudApi} from './storage.js'\n"+text

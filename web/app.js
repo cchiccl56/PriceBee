@@ -1,8 +1,10 @@
-import {esc as e,selected,rememberChoice,addOffer,move,exchange} from './core.js'
+import {esc as e,selected,rememberChoice,addOffer,exchange} from './core.js'
 import {s,$,btn as b,byId,api,modal,toast,show,zoom,turn,saveFile,category} from './ui.js'
-import {render,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice} from './view.js'
-import {editorAction,editorInput,addPhotos} from './editor.js'
+import {render,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice,toggleFavorite} from './view.js'
+import {editorAction,editorInput,addPhotos,manage} from './editor.js'
 import {exchangeAction,readJson,fileChanged,preload} from './exchange.js'
+
+import {movePicker,chooseDestination,installDrag} from './organize.js'
 
 let generation=0,saving=false,timer,undo,failed='',conflict=false,offline=false,initialized=false
 const draftKey='PriceBee-draft-v1'
@@ -43,16 +45,17 @@ function changed(){
 function commit(deleting=false){
   if(!deleting)undo=null
   changed();render()
-  if(deleting){undo.gen=generation;toast('已刪除，10 秒內可復原',true)}
+  if(deleting){undo.gen=generation;toast((deleting===true?'已刪除':deleting)+'，10 秒內可復原',true)}
 }
 function beforeDelete(){
   undo={doc:structuredClone(s.doc),cat:s.cat,until:Date.now()+10000}
 }
-Object.assign(s,{render,commit,beforeDelete,updateStatus})
+Object.assign(s,{render,changed,commit,beforeDelete,updateStatus})
 function apply(data){
+  undo=null
   Object.assign(s,data)
   s.doc.prefs={mode:'grid',theme:'light',density:'normal',sort:'manual',...s.doc.prefs}
-  if(s.cat!=='all'&&s.cat!=='root'&&!category())s.cat='all'
+  if(!['all','root','@favorites'].includes(s.cat)&&!category())s.cat='all'
   render()
 }
 function login(msg=''){
@@ -94,7 +97,7 @@ async function poll(){
       if(s.dirty){conflict=true}
       else if(!modal.open&&!$('#zoom').open&&!document.activeElement.matches('input,textarea,select')){
         const fresh=await api('state')
-        if(!s.dirty&&!modal.open&&!saving&&s.rev===version&&fresh.rev>version){
+        if(!s.dragging&&!s.dirty&&!modal.open&&!saving&&s.rev===version&&fresh.rev>version){
           const ids=new Set(fresh.doc.products.map(p=>p.id))
           for(const group of s.groups)for(const id of Object.keys(group))if(!ids.has(id))delete group[id]
           apply(fresh);toast('已同步其他裝置的修改')
@@ -116,6 +119,10 @@ function statusDialog(){
 }
 async function act(act,id){
   switch(act){
+    case 'favorite':return toggleFavorite(byId(id))
+    case 'moveItem':case 'moveFolder':return movePicker(act,id)
+    case 'destination':return chooseDestination(id)
+    case 'quickDelete':return editorAction('deleteCat',id)
     case 'branch':return toggleBranch(id)
     case 'menu':if(matchMedia('(max-width: 800px)').matches)document.body.classList.toggle('open')
       else{s.doc.prefs.collapsed=!s.doc.prefs.collapsed;commit()}return
@@ -133,7 +140,9 @@ async function act(act,id){
     }
     case 'undo':
       if(undo&&undo.until>Date.now()&&undo.gen===generation){
-        s.doc=undo.doc;s.cat=undo.cat;commit();toast('已復原')
+        s.doc=undo.doc;s.cat=undo.cat;commit()
+        if(modal.open)manage()
+        toast('已復原')
       }else toast('內容已變更或超過復原時間')
       return
     case 'zoom':return zoom(photosOf(byId(id)))
@@ -219,22 +228,12 @@ document.addEventListener('change',ev=>{
     else if(select)select.selectedOptions[0].textContent=selected(p,s.group).label
   }
 })
-let drag
-document.addEventListener('dragstart',ev=>{
-  const a=ev.target.closest('article')
-  if(!a||s.doc.prefs.sort!=='manual'||ev.target.matches('input,textarea'))return
-  drag=a.dataset.p;ev.dataTransfer.setData('text/plain',drag)
-})
-document.addEventListener('dragend',()=>{drag=null})
-document.addEventListener('dragover',ev=>{if(ev.target.closest('#drop,article'))ev.preventDefault()})
+installDrag(manage)
+document.addEventListener('dragover',ev=>{if(ev.target.closest('#drop'))ev.preventDefault()})
 document.addEventListener('drop',ev=>{
-  if(ev.target.closest('#drop')){
-    ev.preventDefault();if(ev.dataTransfer.files.length)readJson(ev.dataTransfer.files[0]).catch(report)
-  }else if(drag&&ev.target.closest('article')){
-    ev.preventDefault()
-    const rows=s.doc.products
-    move(rows,rows.indexOf(byId(drag)),rows.indexOf(byId(ev.target.closest('article').dataset.p)));commit()
-  }
+  if(!ev.target.closest('#drop'))return
+  ev.preventDefault()
+  if(ev.dataTransfer.files.length)readJson(ev.dataTransfer.files[0]).catch(report)
 })
 window.addEventListener('beforeunload',ev=>{
   if(s.dirty||(s.editing&&s.formChanged&&modal.open)){ev.preventDefault();ev.returnValue=''}

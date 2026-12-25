@@ -1,5 +1,6 @@
 import {esc as e,clone,newProduct,emptyVariant,emptyOffer,addOffer,move,ensure,norm,path,descendants} from './core.js'
-import {s,$,btn as b,catLabel,byId,category,cats,show,toast,api,photo,upload,zoom,modal,opt,picks} from './ui.js'
+import {reveal} from './view.js'
+import {s,$,icon,btn as b,catLabel,byId,category,cats,show,toast,api,photo,upload,zoom,modal,opt,picks} from './ui.js'
 
 let draft,orig,fields,fieldCat,uploads=0
 const clean=x=>x.trim()||null
@@ -14,7 +15,8 @@ function prepare(v,cat){
 }
 export function edit(id){
   orig=byId(id)
-  draft=orig?clone(orig):newProduct(s.cat==='all'?'root':s.cat)
+  draft=orig?clone(orig):newProduct(category()?.id||'root')
+  if(!orig&&s.cat==='@favorites')draft.favorite=true
   if(!orig) draft.offers.push(emptyOffer())
   parts().forEach((v,i)=>prepare(v,i?null:category(draft.cat)||s.doc))
   drawEditor()
@@ -130,10 +132,12 @@ function deleteItems(rows){
   s.doc.products=s.doc.products.filter(p=>!rows.includes(p))
   modal.close();s.commit(true)
 }
-function manage(){
-  const tree=(id,d=0)=>s.doc.categories.filter(c=>c.parent===id).map(c=>`<div class="row catRow"><b>${'　'.repeat(d)}${e(c.name)}</b><div class="actions">
-   ${b('catUp','↑','','',c.id)}${b('catDown','↓','','',c.id)}${b('rename','','edit','ghost',c.id,'重新命名')}${b('fields','','settings','ghost',c.id,'設定欄位')}${b('deleteCat','','trash','danger',c.id,'刪除分類')}</div></div>`+tree(c.id,d+1)).join('')
-  show('管理分類',tree('root')||'<p>還沒有分類。</p>',b('newcat','新增分類','plus','primary'))
+export function manage(){
+  const tree=(id,d=0)=>s.doc.categories.filter(c=>c.parent===id).map(c=>`<div class="row catRow" data-folder="${c.id}" style="--depth:${Math.min(5,d)}">
+    <div class="handle" title="拖曳排序或移入資料夾">${icon('grip')}${icon('folder')}<b>${e(c.name)}</b></div>
+    <div class="actions">${b('moveFolder','','relocate','ghost',c.id,'移動分類')}${b('rename','','edit','ghost',c.id,'重新命名')}${b('fields','','settings','ghost',c.id,'設定欄位')}${b('deleteCat','','trash','danger',c.id,'刪除分類')}</div></div>`+tree(c.id,d+1)).join('')
+  show('管理分類',s.doc.categories.length?`<p class="guide">拖曳名稱到兩列之間可排序，放到資料夾中央可移入。</p>
+    <div data-top class="topDrop">${icon('folder')}最上層</div>`+tree('root'):'<p>還沒有分類。</p>',b('newcat','新增分類','plus','primary'))
 }
 function editFields(id){
   fieldCat=id
@@ -205,14 +209,12 @@ export async function editorAction(act,id){
       const name=$('#catName').value.trim(), parent=id?category(id).parent:$('#parent').value
       if(!name||s.doc.categories.some(c=>c.parent===parent&&c.id!==id&&norm(c.name)===norm(name)))throw Error('請輸入不重複的分類名稱')
       if(id)category(id).name=name
-      else s.cat=ensure(s.doc,[...path(s.doc,parent),name])
+      else{
+        if(path(s.doc,parent).length>=64)throw Error('分類層級過多')
+        s.cat=ensure(s.doc,[...path(s.doc,parent),name])
+        reveal(parent)
+      }
       modal.close();return s.commit()
-    }
-    case 'catUp':case 'catDown':{
-      const arr=s.doc.categories, siblings=arr.filter(c=>c.parent===category(id).parent), c=category(id)
-      const neighbor=siblings[siblings.indexOf(c)+(act==='catUp'?-1:1)]
-      if(neighbor)move(arr,arr.indexOf(c),arr.indexOf(neighbor))
-      s.commit();return manage()
     }
     case 'deleteCat':case 'confirmCat':{
       const ids=descendants(s.doc,id), items=s.doc.products.filter(p=>ids.includes(p.cat))

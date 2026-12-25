@@ -1,5 +1,8 @@
 import {esc as e,path} from './core.js'
 const icons={
+ star:'M12 2.5l3 6.1 6.8 1-4.9 4.8 1.2 6.7-6.1-3.2-6.1 3.2 1.2-6.7-4.9-4.8 6.8-1z',
+ grip:'M9 5h.1M15 5h.1M9 12h.1M15 12h.1M9 19h.1M15 19h.1',
+ relocate:'M3 18V5h7l2 3h9v4M3 18h6m3-1h9m-4-4 4 4-4 4',
  menu:'M3 5h18M3 12h18M3 19h18', plus:'M12 5v14M5 12h14', close:'M6 6l12 12M18 6 6 18',
  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  list:'M8 5h13M8 12h13M8 19h13M3 5h.2M3 12h.2M3 19h.2',
@@ -23,7 +26,7 @@ export const $=q=>document.querySelector(q)
 export const modal=$('#modal')
 export const s={doc:null,rev:0,cat:'all',group:0,groups:[{},{}],query:'',hide:false,status:'',dirty:false}
 export const category=(id=s.cat)=>s.doc.categories.find(c=>c.id===id)
-export const catLabel=id=>id==='all'?'全部商品':id==='root'?'未分類':path(s.doc,id).join(' › ')
+export const catLabel=id=>id==='@favorites'?'我的最愛':id==='all'?'全部商品':id==='root'?'未分類':path(s.doc,id).join(' › ')
 export const cats=(sel,omit=[])=>opt('root','未分類',sel)+s.doc.categories.filter(c=>!omit.includes(c.id)).map(c=>opt(c.id,catLabel(c.id),sel)).join('')
 export const byId=id=>s.doc.products.find(p=>p.id===id)
 export const picks=(group=s.group)=>s.doc.products.filter(p=>Object.hasOwn(s.groups[group],p.id))

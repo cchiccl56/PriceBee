@@ -94,7 +94,7 @@ export function duplicate(a,b){
 }
 const filled = x => x!=null && x!=='' && (!Array.isArray(x)||x.length)
 export function merge(old,p,overwrite){
-  if(overwrite) return {...p,id:old.id,manual:[]}
+  if(overwrite) return {...p,id:old.id,manual:[],...(old.favorite?{favorite:true}:{})}
   const mixed=clone(old)
   for(const [k,v] of Object.entries(p)){
     if(['id','manual'].includes(k)||old.manual.includes(k)||!filled(v)) continue
@@ -132,7 +132,7 @@ function combinePhotos(old,next){
 export function exchange(doc,rows,notes){
   const products=clone(rows).map(p=>{
     p.category_path=path(doc,p.cat)
-    for(const k of ['manual','id','cat']) delete p[k]
+    for(const k of ['manual','id','cat','favorite']) delete p[k]
     if(!notes) p.note=null
     const publicUrl=url=>{
       if(!url)return null

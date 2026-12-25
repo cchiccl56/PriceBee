@@ -108,7 +108,7 @@ export async function fileChanged(el){
 }
 export async function exchangeAction(act,id){
   switch(act){
-    case 'help':return show('開始使用 PriceBee',help+'<p>先在卡片勾選商品，再切換到比較。用 A 組和 B 組建立不同搭配，按「加總」查看明細。</p><p>兩組會分別記住規格與通路。取消勾選或重新整理只會移除暫時的比較勾選。要清除已記住的選擇，請選回「請選擇規格與通路」。</p><p>選擇左側分類後，可透過「顯示欄位」設定卡片規格。</p>',b('copy','複製 GPT 指令','copy')+b('import','匯入商品','','primary'))
+    case 'help':return show('開始使用 PriceBee',help+'<p>先在卡片勾選商品，再切換到比較。用 A 組和 B 組建立不同搭配，按「加總」查看明細。</p><p>兩組會分別記住規格與通路。取消勾選或重新整理只會移除暫時的比較勾選。要清除已記住的選擇，請選回「請選擇規格與通路」。</p><p>點商品或比較表上的星號，將最後選定的商品留在「我的最愛」。星號會跨裝置同步，不影響 A／B 組加總。</p><p>把商品拖到左側分類，或點商品鉛筆旁的資料夾圖示直接改分類。拖曳資料夾圖示到兩列之間可排序，放到另一個資料夾中央可移入，放到「商品分類」標題可移回最上層。點垃圾桶可刪除分類。</p><p>選擇左側分類後，可透過「顯示欄位」設定卡片規格。</p>',b('copy','複製 GPT 指令','copy')+b('import','匯入商品','','primary'))
     case 'copy':
       if(!promptText)await preload()
       if(!promptText)throw Error('請重新登入後再試')
@@ -123,13 +123,13 @@ export async function exchangeAction(act,id){
       if(single&&s.editing&&!confirm('將匯出上次儲存的內容，並離開編輯。繼續？'))return
       s.editing=false
       show('匯出商品',`<p>匯出 v1 JSON 供 ChatGPT 分析。私人照片需用完整備份保留。</p>
-        <label>範圍<select id="scope">${single?opt('single',single.name):''}${opt('all','全部商品')+opt('group','本組已勾選（'+picks().length+' 件）')+opt('root','未分類')+s.doc.categories.map(c=>opt(c.id,catLabel(c.id))).join('')}</select></label>
+        <label>範圍<select id="scope">${single?opt('single',single.name):''}${opt('all','全部商品')+opt('@favorites','我的最愛',s.cat)+opt('group','本組已勾選（'+picks().length+' 件）')+opt('root','未分類')+s.doc.categories.map(c=>opt(c.id,catLabel(c.id))).join('')}</select></label>
         <label class="inline"><input type="checkbox" id="children" checked>包含子分類</label><label class="inline"><input type="checkbox" id="notes">包含個人備註</label>`,b('download','下載 JSON','download','primary'))
       return
     }
     case 'download':{
       const key=$('#scope').value, ids=$('#children').checked?descendants(s.doc,key):[key]
-      const items=key==='single'?[single]:key==='group'?picks():s.doc.products.filter(p=>key==='all'||ids.includes(p.cat))
+      const items=key==='single'?[single]:key==='group'?picks():key==='@favorites'?s.doc.products.filter(p=>p.favorite):s.doc.products.filter(p=>key==='all'||ids.includes(p.cat))
       if(!items.length)throw Error('此範圍尚無商品')
       saveFile(exchange(s.doc,items,$('#notes').checked),'PriceBee-v1');modal.close();return
     }

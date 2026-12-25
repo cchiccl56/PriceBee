@@ -131,6 +131,8 @@ def product(raw, internal=False, variant=False):
                variants=[product(v, internal, True) for v in seq(x.get("variants"))])
     if internal:
         read_preferences(x, out)
+        if x.get("favorite") is True:
+            out["favorite"] = True
         out.update(id=identifier(x.get("id")), cat=identifier(x.get("cat")),
                    manual=[string(k, True) for k in seq(x.get("manual"))])
     else:
