@@ -1,4 +1,6 @@
-import {room,jumpToCollection,registerGestures} from './album.js'
+import {installLightbox} from './lightbox.js'
+import {installMotion} from './motion.js'
+import {stepStudio,jumpToCollection,registerGestures,refreshStudio} from './album.js'
 import {esc as e,selected,choiceKey,rememberChoice,addOffer,exchange} from './core.js'
 import {s,$,btn as b,byId,api,modal,toast,show,zoom,turn,saveFile,category} from './ui.js'
 import {render,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice,toggleFavorite,refreshPrice,libraryOptions,productDetail,visible} from './view.js'
@@ -158,18 +160,18 @@ let lastView={mode:'grid',scroll:0}
 function actCategory(id){
   s.cat=id;s.query='';document.body.classList.remove('open')
   if(s.doc.prefs.mode==='compare'){s.doc.prefs.mode=lastView.mode;commit()}else render()
-  if($('.cover'))$('.catalog').scrollIntoView({block:'start'})
+  if($('.studio'))$('.catalog').scrollIntoView({block:'start'})
   else window.scrollTo(0,0)
 }
 function enterMode(id){
   if(id===s.doc.prefs.mode)return
   if(id==='compare')lastView={mode:s.doc.prefs.mode,scroll:window.scrollY}
   s.doc.prefs.mode=id;commit()
-  if($('.cover'))$('.catalog').scrollIntoView({block:'start'})
+  if($('.studio'))$('.catalog').scrollIntoView({block:'start'})
   else window.scrollTo(0,0)
 }
 async function act(act,id){
-  if(s.guest&&!['pair','discover','home','compareNow','favourites','room','shelf','top','dismiss','browseItem','favorite','details','detailPhoto','branch','menu','cat','theme','clearSearch','returnToItems','mode','group','summary','removePick','zoom','prev','next','unzoom','close','reload','libraryOptions','clearPicks'].includes(act))return
+  if(s.guest&&!['pair','discover','home','compareNow','favourites','pickStage','step','shelf','top','dismiss','browseItem','favorite','details','detailPhoto','branch','menu','cat','theme','clearSearch','returnToItems','mode','group','summary','removePick','zoom','prev','next','unzoom','close','reload','libraryOptions','clearPicks'].includes(act))return
   switch(act){
     case 'pair':{
       const group=s.groups[s.group]
@@ -181,7 +183,8 @@ async function act(act,id){
       return
     }
     case 'discover':return jumpToCollection()
-    case 'room':return room(id)
+    case 'step':return stepStudio(+id)
+    case 'pickStage':return $(`article[data-p="${id}"] [data-pick]`)?.click()
     case 'top':return window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
     case 'home':{
       s.cat='all';s.query='';document.body.classList.remove('open')
@@ -307,6 +310,7 @@ document.addEventListener('input',ev=>{
     if(!a.o)a.o=addOffer(a.v)
     a.o.price=el.value===''?null:Number(el.value)
     refreshPrice(el,a.o)
+    refreshStudio(p)
     field=a.i?'variants':'offers'
   }
   if(!p.manual.includes(field))p.manual.push(field)
@@ -345,6 +349,8 @@ document.addEventListener('change',ev=>{
   }
 })
 registerGestures()
+installLightbox()
+installMotion()
 installDrag(manage)
 document.addEventListener('keydown',ev=>{
   if((ev.key==='ArrowLeft'||ev.key==='ArrowRight')&&!ev.target.matches('select,input,textarea')){

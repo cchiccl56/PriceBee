@@ -1,4 +1,4 @@
-import {cover,shelfLinks} from './album.js'
+import {studio,mountStudio,refreshStudio,shelfLinks} from './album.js'
 import {esc as e,fmt,money,options,selected,choiceKey,images,totals,descendants} from './core.js'
 import {s,$,modal,btn as b,icon,opt,catLabel,category,photo,picks,show} from './ui.js'
 const groupName=g=>g?'B':'A'
@@ -61,10 +61,10 @@ function side(){
     ${b('theme',s.doc.prefs.theme==='dark'?'淺色模式':'深色模式',s.doc.prefs.theme==='dark'?'sun':'moon','ghost')}
     ${s.locked?b('logout','登出','','ghost'):''}</div></aside>`
 }
-export function visible(){
+export function visible(query=s.query){
   const ids=descendants(s.doc,s.cat)
   const rows=s.doc.products.filter(p=>(s.cat==='@favorites'?p.favorite:s.cat==='all'||ids.includes(p.cat)) &&
-    [p.name,p.model,p.brand,p.note].join(' ').toLowerCase().includes(s.query.trim().toLowerCase()))
+    [p.name,p.model,p.brand,p.note].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   const {sort}=s.doc.prefs
   return sort==='name'||sort==='brand'?rows.sort((a,b)=>(a[sort]||'').localeCompare(b[sort]||'','zh-TW')):rows
 }
@@ -253,6 +253,7 @@ export function refreshChoice(p,g){
     $(`#modal [data-total="${g}"]`).innerHTML=groupSummary(g)
   }
   if(g!==s.group)return
+  refreshStudio(p)
   const select=$(`#rows [data-select="${p.id}"]`)
   if(select)select.value=choiceKey(a)
   const article=$(`#rows article[data-p="${p.id}"]`)
@@ -337,7 +338,7 @@ function mast(comparing){
   return `<header class="mast">
     <button class="brand" data-act="home" aria-label="PriceBee 首頁"><img src="/assets/bee.svg" alt="">PriceBee</button>
     <div class="chaptersNav">
-      ${b('home','選物誌','',s.cat==='all'&&!comparing?'here':'')}
+      ${b('home','商品總覽','',s.cat==='all'&&!comparing?'here':'')}
       ${b('menu','商品分類','menu','openMenu','','商品分類')}
       ${b('favourites','我的最愛','star',s.cat==='@favorites'&&!comparing?'here':'','@favorites')}
       ${b('compareNow','商品比較','compare',comparing?'here':'')}
@@ -359,9 +360,7 @@ export function render(){
   document.body.classList.toggle('comparing',mode==='compare')
   document.body.classList.toggle('searching',!!s.query)
   const heading=mode==='compare'?'商品比較':category()?.name||catLabel(s.cat)
-  const album=cover()
-  const oldCover=$('.cover')
-  const sameAlbum=oldCover&&oldCover.dataset.revision===String(s.rev)
+  const album=studio(visible(''),p=>({img:photosOf(p)[0],price:cardPrice(p,getChoice(p),true)}))
   $('#app').innerHTML=`<main>${mast(mode==='compare')}${album}
     <div class="work">${side()}
       <section class="catalog" aria-label="${e(heading)}">${toolbar(mode,density,sort,heading)}
@@ -369,12 +368,8 @@ export function render(){
       <footer class="end">${b('top','回到頂端','', 'ghost')}<span><img src="/assets/bee.svg" alt="">PriceBee</span></footer></section>
     </div>
     <div id="bar"></div></main>`
-  if(album){
-    const current=$('.cover')
-    current.dataset.revision=s.rev
-    if(sameAlbum&&current.querySelector('.stage').innerHTML===oldCover.querySelector('.stage').innerHTML)current.replaceWith(oldCover)
-  }
   drawRows();drawBar();s.updateStatus()
+  mountStudio()
   $('aside nav').scrollTop=scroll
   const active=$('.shelves .here')
   if(active)active.parentNode.scrollLeft=active.offsetLeft-active.parentNode.offsetLeft-28

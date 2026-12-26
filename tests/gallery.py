@@ -1,4 +1,5 @@
-"""Room links and comparison entry, isolated from the live catalogue."""
+"""The product stage and comparison entry, isolated from the live catalogue."""
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from variant_scroll import create_app, create_server, sync_playwright
@@ -21,15 +22,21 @@ def verify(browser, url, width):
     page.route('**/api/version', visitor)
     page.goto(url)
     find = page.locator
-    find('body.viewer .spread').first.wait_for()
+    find('body.viewer .studio').wait_for()
     assert find('[data-act=edit],[data-quick],[data-act=add]').count() == 0
-    for key in ['lounge', 'study', 'suite']:
-        find('.chapters [data-id=' + key + ']').click()
-        image = find('.spread.' + key + ' img')
-        image.wait_for()
-        image.evaluate('el=>el.decode()')
-        assert image.evaluate('el=>el.currentSrc').endswith(key + ('-square' if mobile else '') + '.webp')
-    find('.spread.suite .pin[data-id=bed]').click()
+    find('.studio .spotlight.revealed').wait_for()
+    assert find('.studio .spotlight').get_attribute('data-id') == 'second'
+    find('[data-act=step][data-id="1"].showObject').click()
+    assert find('.studio .spotlight').get_attribute('data-id') == 'third'
+    find('.studio .spotlight').click()
+    assert find('dialog .details').get_attribute('data-item') == 'third'
+    find('dialog footer [data-act=close]').click()
+    find('.stepper [data-id="-1"]').click()
+    find('[data-act=pickStage]').click()
+    assert find('[data-p=second] [data-pick]').is_checked()
+    assert find('.studio').evaluate('e=>!e.scrollTop&&!e.scrollLeft')
+    find('[data-act=pickStage]').click()
+    find('.shelves [data-id=bed]').click()
     assert find('article').count() == 2
     find('article .name').first.click()
     page.keyboard.press('ArrowRight')
@@ -39,6 +46,10 @@ def verify(browser, url, width):
     find('[data-act=pair][data-id=first]').click()
     find('[data-act=pair][data-id=second]').click()
     assert find('.compareName').count() == 2
+    for pic in find('table button.pic').all():
+        pic.hover()
+        heights = find('table button.pic').evaluate_all('els=>els.map(el=>el.offsetHeight)')
+        assert abs(heights[0] - heights[1]) < 1 and max(heights) < 340
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
     find('table .star').first.click()
     find('#bar [data-act=returnToItems]').click()
@@ -57,6 +68,12 @@ if __name__ == '__main__':
                    products=[dict(id=k, name=k, cat=c, offers=[dict(price=150, currency='TWD')])
                              for k, c in [('first', 'bed'), ('second', 'bed'), ('third', 'desk')]],
                    prefs={}, fields=[])
+        from io import BytesIO
+        image = (Path(__file__).resolve().parents[1] / 'web/icon-192.png').read_bytes()
+        upload = app.test_client().post('/api/photo', headers={'Origin': 'http://localhost'},
+                                        data={'file': (BytesIO(image), 'photo.png')})
+        for product in doc['products']:
+            product['images'] = [dict(file=upload.json['file'])]
         r = app.test_client().put('/api/state', json=dict(doc=doc, rev=0),
                                   headers={'Origin': 'http://localhost'})
         assert r.status_code == 200, r.json
@@ -66,7 +83,7 @@ if __name__ == '__main__':
         try:
             for width in [390, 1280]:
                 verify(browser, f'http://127.0.0.1:{server.effective_port}', width)
-            print('PASS covers, deep links, product navigation and visitor comparison')
+            print('PASS stage, shared photographs, switching and equal comparison frame heights')
         finally:
             browser.close()
             server.close()

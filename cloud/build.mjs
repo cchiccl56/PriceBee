@@ -21,10 +21,7 @@ add('/assets/bee.svg','web/bee.svg','image/svg+xml')
 for(const size of [192,512])add('/assets/icon-'+size+'.png','web/icon-'+size+'.png','image/png')
 add('/assets/app.webmanifest','web/app.webmanifest','application/manifest+json')
 add('/assets/app.css','web/app.css','text/css')
-for(const photo of ['lounge','suite','study','lounge-square','suite-square','study-square'])add('/assets/'+photo+'.webp','web/'+photo+'.webp','image/webp')
-for(const font of ['display','wordmark','italic'])add('/assets/'+font+'.woff2','web/'+font+'.woff2','font/woff2')
-for(const font of ['notoseriftc','dmserifdisplay','instrumentserif'])add('/assets/LICENSE-'+font+'.txt','web/LICENSE-'+font+'.txt','text/plain')
-for(const name of ['album','core','organize','editor','exchange','view','app','ui']){
+for(const name of ['album','lightbox','motion','core','organize','editor','exchange','view','app','ui']){
   add('/assets/'+name+'.js','web/'+name+'.js','application/javascript',text=>{
     if(name==='ui'){
       text="import {cloudApi} from './storage.js'\n"+text
