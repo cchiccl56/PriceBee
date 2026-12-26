@@ -1,5 +1,6 @@
-// Hosted only behind the private Sites identity gateway. Never expose bare Workers.
+// Only Sites may supply the trusted identity header. Never expose bare Workers.
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
+  'X-Robots-Tag':'noindex, nofollow, noarchive',
   'Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin',
   'Content-Security-Policy':"default-src 'self'; object-src 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; form-action 'self'"}
 const json=(data,status=200)=>Response.json(data,{status,headers})
@@ -7,6 +8,23 @@ const enc=new TextEncoder()
 const empty=()=>({categories:[],products:[],fields:[],prefs:{}})
 const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),n=>n.toString(16).padStart(2,'0')).join('')
 const maxPhoto=10485760
+
+// An explicit catalogue projection keeps new library fields private by default.
+// Only already-stored photos are shared, never source URLs or private captions.
+function guestLibrary(doc){
+  function part({name,model,specs,images,offers}){
+    return {name,model,specs:specsOf(specs),
+      images:images.filter(i=>fileId(i.file)).map(({file})=>({file})),
+      offers:offers.map(({merchant,currency,price,shipping,installation,price_note})=>
+        ({merchant,currency,price,shipping,installation,price_note}))}
+  }
+  return {prefs:{},fields:[],
+    categories:doc.categories.map(({id,name,parent})=>({id,name,parent,fields:[]})),
+    products:doc.products.map(p=>{
+      const {id,cat,brand,variants,analysis:{pros,cons,consumer_reviews,warnings}}=p
+      return {id,cat,brand,...part(p),variants:variants.map(part),analysis:{pros,cons,consumer_reviews,warnings}}
+    })}
+}
 
 async function readBounded(stream,max){
   ok(stream,'檔案沒有內容')
@@ -70,30 +88,44 @@ async function fetchImage(value){
 async function handle(req,env){
   const url=new URL(req.url),path=url.pathname,method=req.method
   const who=req.headers.get('oai-authenticated-user-id')
-  if(!who)fail('請先登入 ChatGPT',401)
+  const shared=env.PRICEBEE_LIBRARY
+  if(shared&&!fileId(shared))fail('商品庫設定錯誤',503)
+  if(!shared&&!who)fail('請先登入 ChatGPT',401)
+  if(!path.startsWith('/api/')&&Object.hasOwn(ASSETS,path)&&['GET','HEAD'].includes(method)){
+    const [type,text]=ASSETS[path]
+    const data=type==='image/png'?Uint8Array.from(atob(text),c=>c.charCodeAt(0)):text
+    return new Response(method==='HEAD'?null:data,{headers:{...headers,'Content-Type':type}})
+  }
+  const identity=who?await digest(enc.encode(who)):null
+  const owner=shared||identity,guest=identity!==owner
+  if(guest&&(method!=='GET'||!(path==='/api/state'||path==='/api/version'||path.startsWith('/api/photo/'))))
+    fail('訪客僅能瀏覽與比較商品',403)
   if(method!=='GET'&&method!=='HEAD'){
     const site=req.headers.get('sec-fetch-site'),origin=req.headers.get('origin')
     if(site!=='same-origin'&&origin!==url.origin)fail('僅接受本站操作',403)
     if(site==='cross-site')fail('不同來源的請求',403)
   }
-  if(Object.hasOwn(ASSETS,path)&&['GET','HEAD'].includes(method)){
+  if(path==='/api/prompt'&&['GET','HEAD'].includes(method)){
     const [type,text]=ASSETS[path]
-    const data=type==='image/png'?Uint8Array.from(atob(text),c=>c.charCodeAt(0)):text
-    return new Response(method==='HEAD'?null:data,{headers:{...headers,'Content-Type':type}})
+    return new Response(method==='HEAD'?null:text,{headers:{...headers,'Content-Type':type}})
   }
-  const owner=await digest(enc.encode(who))
   const photoKey=key=>'owners/'+owner+'/photos/'+key
   const db=env.DB
   if(method==='GET'&&['/api/state','/api/version'].includes(path)){
     const state=path==='/api/state'
     const row=await db.prepare('SELECT revision'+(state?', document':'')+' FROM libraries WHERE owner = ?').bind(owner).first()
     const rev=row?.revision??0
-    if(!state)return json({rev})
-    return json({rev,doc:row?JSON.parse(row.document):empty(),remote:true,locked:true})
+    if(!state)return json({rev,guest})
+    const doc=row?JSON.parse(row.document):empty()
+    return json({rev,guest,doc:guest?guestLibrary(doc):doc,remote:true,locked:!guest})
   }
   if(method==='GET'&&path.startsWith('/api/photo/')){
     const key=path.slice('/api/photo/'.length)
     ok(fileId(key),'無效的圖片檔名')
+    if(guest){
+      const row=await db.prepare('SELECT document FROM libraries WHERE owner = ?').bind(owner).first()
+      if(!row||!refsOf(JSON.parse(row.document)).has(key))fail('找不到照片',404)
+    }
     const photo=await env.BUCKET.get(photoKey(key))
     if(!photo)fail('找不到照片',404)
     return new Response(photo.body,{headers:{...headers,'Content-Type':photo.httpMetadata?.contentType||'image/webp'}})

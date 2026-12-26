@@ -213,7 +213,7 @@ def run(browser, base):
     mobile.locator('[data-pick]').nth(1).check()
     mobile.locator('[data-act=mode][data-id=compare]').first.click()
     mobile.screenshot(path=OUT/"mobile-compare.png")
-    assert mobile.evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('.scroll').scrollWidth>document.querySelector('.scroll').clientWidth")
+    assert mobile.evaluate("document.documentElement.scrollWidth<=innerWidth && document.querySelector('.scroll').scrollWidth<=document.querySelector('.scroll').clientWidth+1")
     ready(mobile)
     page.reload()
     ready(page)
@@ -289,7 +289,7 @@ def run(browser, base):
     assert loc('[data-quick=note]').first.input_value()=='其他裝置'
     print('PASS two browser contexts, conflict and recovery')
     assert not errors, errors
-    print('PASS mobile horizontal comparison, export and re-import')
+    print('PASS mobile two-column comparison, export and re-import')
 
 
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:

@@ -1,6 +1,6 @@
-import {esc as e,selected,rememberChoice,addOffer,exchange} from './core.js'
+import {esc as e,selected,choiceKey,rememberChoice,addOffer,exchange} from './core.js'
 import {s,$,btn as b,byId,api,modal,toast,show,zoom,turn,saveFile,category} from './ui.js'
-import {render,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice,toggleFavorite} from './view.js'
+import {render,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice,toggleFavorite,refreshPrice,libraryOptions,productDetail} from './view.js'
 import {editorAction,editorInput,addPhotos,manage} from './editor.js'
 import {exchangeAction,readJson,fileChanged,preload} from './exchange.js'
 
@@ -38,7 +38,33 @@ async function flush(){
     if(!failed&&s.dirty)flush()
   }
 }
+// Guests retain only their own comparison choices in this tab, never a copy of the catalog.
+const visitorKey='PriceBee-viewer-v1'
+function saveViewer(){
+  const starred=[],choices=[]
+  for(const p of s.doc.products){
+    if(p.favorite)starred.push(p.id)
+    for(const g of [0,1]){
+      const a=selected(p,g)
+      if(a&&(a.o||a.v).preferredFor)choices.push([p.id,g,choiceKey(a)])
+    }
+  }
+  try{sessionStorage.setItem(visitorKey,JSON.stringify({rev:s.rev,starred,choices,groups:s.groups,group:s.group,prefs:s.doc.prefs}))}catch{}
+}
+function restoreViewer(data){
+  let saved
+  try{saved=JSON.parse(sessionStorage.getItem(visitorKey))}catch{}
+  if(!saved)return
+  const all=new Map(data.doc.products.map(p=>[p.id,p]))
+  for(const id of saved.starred||[])if(all.has(id))all.get(id).favorite=true
+  for(const g of [0,1])for(const id of Object.keys(saved.groups?.[g]||{}))if(all.has(id))s.groups[g][id]=true
+  if(saved.rev===data.rev)for(const [id,g,key] of saved.choices||[])if(all.has(id))rememberChoice(all.get(id),g,key)
+  for(const [key,values] of Object.entries({mode:['grid','list','compare'],theme:['dark','light'],sort:['manual','brand','name'],density:['small','normal','large']}))
+    if(values.includes(saved.prefs?.[key]))data.doc.prefs[key]=saved.prefs[key]
+  data.doc.prefs.activeGroup=saved.group===1?'B':'A'
+}
 function changed(){
+  if(s.guest)return saveViewer()
   generation++;s.dirty=true;stash();updateStatus()
   clearTimeout(timer);timer=setTimeout(flush,300)
 }
@@ -71,7 +97,8 @@ async function boot(){
   try{
     const data=await api('state')
     let draft
-    try{draft=JSON.parse(sessionStorage.getItem(draftKey))}catch{}
+    if(data.guest)restoreViewer(data)
+    else try{draft=JSON.parse(sessionStorage.getItem(draftKey))}catch{}
     if(draft){
       s.dirty=true;conflict=draft.rev!==data.rev
       data.doc=draft.doc;data.rev=draft.rev
@@ -80,7 +107,7 @@ async function boot(){
     apply(data);initialized=true
     if(draft&&!conflict)changed()
     if(conflict)statusDialog()
-    preload().catch(()=>{})
+    if(!s.guest)preload().catch(()=>{})
   }catch(err){
     if(err.code===401)return login()
     $('#app').innerHTML=`<div class="login">${e(err.message)}${b('reload','重新連線')}</div>`
@@ -93,6 +120,14 @@ async function poll(){
     const info=await api('version')
     if(saving||version!==s.rev)return
     offline=false
+    if(!!info.guest!==!!s.guest){if(!s.dirty)location.reload();return}
+    if(s.guest){
+      if(info.rev!==s.rev&&s.notified!==info.rev){
+        s.notified=info.rev
+        toast('商品資料已更新，重新整理即可查看')
+      }
+      return
+    }
     if(info.rev!==s.rev){
       if(s.dirty){conflict=true}
       else if(!modal.open&&!$('#zoom').open&&!document.activeElement.matches('input,textarea,select')){
@@ -117,26 +152,46 @@ function statusDialog(){
   }else if(offline)poll()
   else toast(s.remote?'使用私人伺服器，每 8 秒檢查更新':'資料保存在這台電腦，尚未連接雲端')
 }
+let lastView={mode:'grid',scroll:0}
 async function act(act,id){
+  if(s.guest&&!['favorite','details','detailPhoto','branch','menu','cat','theme','clearSearch','returnToItems','mode','group','summary','removePick','zoom','prev','next','unzoom','close','reload','libraryOptions','clearPicks'].includes(act))return
   switch(act){
+    case 'details':return productDetail(byId(id))
+    case 'detailPhoto':{
+      const index=Number(id)
+      const entry=$('.detailGallery')
+      const thumb=entry.querySelector(`[data-id="${index}"]`)
+      entry.querySelector('.heroPic').innerHTML=thumb.innerHTML
+      entry.querySelector('.heroPic').dataset.index=id
+      for(const el of entry.querySelectorAll('.film button'))el.classList.toggle('on',el===thumb)
+      return
+    }
+    case 'clearPicks':s.groups[s.group]={};if(s.guest)saveViewer();return render()
+    case 'libraryOptions':return libraryOptions()
     case 'favorite':return toggleFavorite(byId(id))
     case 'moveItem':case 'moveBatch':case 'moveFolder':return movePicker(act,id)
     case 'browseFolder':case 'upFolder':return browseFolder(id)
     case 'confirmMove':return confirmMove()
     case 'branch':return toggleBranch(id)
-    case 'menu':if(matchMedia('(max-width: 800px)').matches)document.body.classList.toggle('open')
+    case 'menu':if(s.guest||matchMedia('(max-width: 800px)').matches)document.body.classList.toggle('open')
       else{s.doc.prefs.collapsed=!s.doc.prefs.collapsed;commit()}return
     case 'cat':s.cat=id;s.query='';document.body.classList.remove('open')
-      if(s.doc.prefs.mode==='compare'){s.doc.prefs.mode='grid';commit()}else render()
+      if(s.doc.prefs.mode==='compare'){s.doc.prefs.mode=lastView.mode;commit()}else render()
+      window.scrollTo(0,0)
       return
     case 'theme':s.doc.prefs.theme=s.doc.prefs.theme==='dark'?'light':'dark';return commit()
     case 'clearSearch':s.query='';return render()
-    case 'mode':s.doc.prefs.mode=id;return commit()
-    case 'group':s.group=+id;return render()
+    case 'returnToItems':
+      s.doc.prefs.mode=lastView.mode;commit();window.scrollTo(0,lastView.scroll);return
+    case 'mode':
+      if(id===s.doc.prefs.mode)return
+      if(id==='compare')lastView={mode:s.doc.prefs.mode,scroll:window.scrollY}
+      s.doc.prefs.mode=id;commit();window.scrollTo(0,0);return
+    case 'group':s.group=+id;if(s.guest)saveViewer();return render()
     case 'summary':return summary()
     case 'removePick':{
       const [g,key]=id.includes('|')?id.split('|'):[s.group,id]
-      delete s.groups[g][key];render();if(modal.open)summary();return
+      delete s.groups[g][key];if(s.guest)saveViewer();render();if(modal.open)summary();return
     }
     case 'undo':
       if(undo&&undo.until>Date.now()&&undo.gen===generation){
@@ -145,7 +200,10 @@ async function act(act,id){
         toast('已復原')
       }else toast('內容已變更或超過復原時間')
       return
-    case 'zoom':return zoom(photosOf(byId(id)))
+    case 'zoom':{
+      const index=Number($('#modal[open] .heroPic')?.dataset.index||0)
+      return zoom(photosOf(byId(id)),index)
+    }
     case 'prev':return turn(-1)
     case 'next':return turn(1)
     case 'unzoom':return $('#zoom').close()
@@ -167,6 +225,17 @@ async function act(act,id){
     return exchangeAction(act,id)
   return editorAction(act,id)
 }
+// Some touch browsers suppress the next synthesized click after a drag.
+// Only activate a tap ending inside Undo and consume its synthetic click.
+$('#toast').addEventListener('touchend',ev=>{
+  const undo=ev.target.closest('[data-act=undo]')
+  if(!undo||ev.touches.length)return
+  const {clientX,clientY}=ev.changedTouches[0]
+  if(undo.contains(document.elementFromPoint(clientX,clientY))){
+    ev.preventDefault()
+    undo.click()
+  }
+},{passive:false})
 document.addEventListener('click',ev=>{
   const el=ev.target.closest('[data-act]')
   if(!el||el.disabled)return
@@ -184,7 +253,7 @@ document.addEventListener('input',ev=>{
   if(el.id==='search'){s.query=el.value;drawRows();return}
   if(modal.contains(el)){editorInput(el).catch(report);return}
   const key=el.dataset.quick
-  if(!key)return
+  if(!key||s.guest)return
   const p=byId(el.closest('article').dataset.p)
   let field=key
   if(key==='note')p.note=el.value||null
@@ -194,6 +263,7 @@ document.addEventListener('input',ev=>{
     if(!a)return
     if(!a.o)a.o=addOffer(a.v)
     a.o.price=el.value===''?null:Number(el.value)
+    refreshPrice(el,a.o)
     field=a.i?'variants':'offers'
   }
   if(!p.manual.includes(field))p.manual.push(field)
@@ -201,12 +271,14 @@ document.addEventListener('input',ev=>{
 })
 document.addEventListener('change',ev=>{
   const el=ev.target
+  if(s.guest&&(el.type==='file'||el.dataset.quick))return
   if(el.dataset.files!=null)return addPhotos(el).catch(report)
   if(el.type==='file')return fileChanged(el).catch(report)
   if(el.dataset.pick){
     const g=s.groups[s.group]
     if(el.checked)g[el.dataset.pick]=true
     else delete g[el.dataset.pick]
+    if(s.guest)saveViewer()
     refreshChoice(byId(el.dataset.pick),s.group)
   }
   if(el.dataset.select){
@@ -218,7 +290,8 @@ document.addEventListener('change',ev=>{
     changed()
     refreshChoice(p,group)
   }
-  if(['density','sort'].includes(el.id)){s.doc.prefs[el.id]=el.value;commit()}
+  const preference=el.dataset.config||el.id
+  if(['density','sort'].includes(preference)){s.doc.prefs[preference]=el.value;commit()}
   if(el.id==='hide'){s.hide=el.checked;drawRows()}
   if(el.dataset.quick==='price'){
     if(!el.validity.valid)toast('價格須為非負數，已還原上次有效值')
@@ -229,6 +302,9 @@ document.addEventListener('change',ev=>{
   }
 })
 installDrag(manage)
+document.addEventListener('keydown',ev=>{
+  if(ev.key==='Escape'&&!modal.open&&!$('#zoom').open)document.body.classList.remove('open')
+})
 document.addEventListener('dragover',ev=>{if(ev.target.closest('#drop'))ev.preventDefault()})
 document.addEventListener('drop',ev=>{
   if(!ev.target.closest('#drop'))return

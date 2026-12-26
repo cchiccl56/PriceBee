@@ -1,5 +1,15 @@
 import {esc as e,path} from './core.js'
 const icons={
+ folderPlus:'M3 6a2 2 0 0 1 2-2h5l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v7m-3.5-3.5h7',
+ panel:'M3 5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM9 4v16',
+ sort:'M3 6h11M3 12h8M3 18h5m10-13v14m-4-4 4 4 4-4',
+ down:'m6 9 6 6 6-6',
+ note:'M5 3h14a1 1 0 0 1 1 1v10l-6 7H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM14 21v-7h6M8 8h8M8 12h3',
+ sum:'M18 6V4H5l8 8-8 8h13v-2',
+ help:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M9 9a3 3 0 1 1 5 2c-1 1-2 1-2 3m0 3h.01',
+ density:'M4 5h16M4 10h16M4 15h16M4 20h16',
+ stack:'m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+ logout:'M10 4H5v16h5m5-13 5 5-5 5m5-5H9',
  back:'M20 12H4m7-7-7 7 7 7', nextFolder:'m9 6 6 6-6 6',
  star:'M12 2.5l3 6.1 6.8 1-4.9 4.8 1.2 6.7-6.1-3.2-6.1 3.2 1.2-6.7-4.9-4.8 6.8-1z',
  grip:'M9 5h.1M15 5h.1M9 12h.1M15 12h.1M9 19h.1M15 19h.1',
@@ -76,10 +86,10 @@ export function photo(img){
 }
 let gallery,index
 export function zoom(imgs,i=0){
-  if(!imgs.length)return toast('可在編輯商品時加入照片')
+  if(!imgs.length)return toast(s.guest?'此商品尚無照片':'可在編輯商品時加入照片')
   gallery=imgs;index=(i+imgs.length)%imgs.length
   const d=$('#zoom')
-  d.innerHTML=`<header>${e(gallery[index].alt)}　${index+1} / ${imgs.length}${btn('unzoom','','close','ghost','','關閉照片')}</header>${photo(gallery[index])}<footer>${btn('prev','上一張')}${btn('next','下一張')}</footer>`
+  d.innerHTML=`<header>${e(gallery[index].alt)}　${index+1} / ${imgs.length}${btn('unzoom','','close','ghost','','關閉照片')}</header>${photo(gallery[index])}${imgs.length>1?`<footer>${btn('prev','上一張')}${btn('next','下一張')}</footer>`:''}`
   if(!d.open)d.showModal()
 }
 export function turn(step){zoom(gallery,index+step)}

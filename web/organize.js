@@ -1,4 +1,4 @@
-import {descendants,move,norm,path,esc as e} from './core.js'
+import {descendants,move,norm,path,uid,esc as e} from './core.js'
 import {s,$,btn as b,icon,picks,category,catLabel,byId,modal,show,toast} from './ui.js'
 import {reveal,toggleBranch,toggleFavorite} from './view.js'
 
@@ -54,15 +54,55 @@ export function movePicker(action,id){
     options:s.doc.categories.filter(c=>!omit.has(c.id))}
   show('移動「'+name+'」',`<div class="folderBrowser">
     <div class="folderPath"></div>
-    <label class="folderSearch">${icon('search')}<input id="findFolder" type="search" placeholder="搜尋所有資料夾" aria-label="搜尋所有資料夾"></label>
+    <div class="folderControls"><label class="folderSearch">${icon('search')}<input id="findFolder" type="search" placeholder="搜尋資料夾" aria-label="搜尋所有資料夾"></label>
+      ${b('makeFolder','新增資料夾','folderPlus','ghost')}</div>
+    <form id="folderForm" hidden>
+      <div class="line">${icon('folder')}<input autocomplete="off" id="newFolderName" placeholder="資料夾名稱" aria-label="資料夾名稱" required>
+      ${b('cancelFolder','','close','ghost','','取消新增')}<button class="primary">建立</button></div>
+      <small class="warn" role="alert"></small>
+    </form>
     <div class="destinations" aria-label="目的地"></div></div>`,
     `<div class="moveTarget" aria-live="polite"></div>`+b('close','取消')+b('confirmMove','移到這裡','','primary'))
   modal.classList.add('moveDialog')
   $('#findFolder').oninput=drawDestinations
+  $('[data-act=makeFolder]').onclick=()=>editFolderName(true)
+  $('[data-act=cancelFolder]').onclick=()=>editFolderName(false)
+  $('#folderForm').onsubmit=createDestination
+  $('#folderForm').onkeydown=ev=>{
+    if(ev.key==='Escape'&&!ev.isComposing){ev.preventDefault();editFolderName(false)}
+  }
   browseFolder('root')
+}
+function editFolderName(open){
+  $('#folderForm').hidden=!open
+  $('.folderControls').hidden=open
+  $('#newFolderName').value=''
+  $('#findFolder').value=''
+  $('#folderForm small').textContent=''
+  drawDestinations()
+  if(open)$('#newFolderName').focus()
+}
+function createDestination(ev){
+  ev.preventDefault()
+  const name=$('#newFolderName').value.trim(), parent=picker.at
+  const error=$('#folderForm small')
+  if(!name)return error.textContent='請輸入資料夾名稱'
+  if(parent==='@unfiled'||path(s.doc,parent).length>=64)return error.textContent='此處無法新增子資料夾'
+  if(s.doc.categories.some(c=>c.parent===parent&&norm(c.name)===norm(name)))
+    return error.textContent='這一層已有同名資料夾'
+  const created={id:uid(),name,parent,fields:[]}
+  s.doc.categories.push(created)
+  picker.options.push(created)
+  reveal(parent)
+  s.commit()
+  browseFolder(created.id)
+  $('[data-act=confirmMove]').focus({preventScroll:true})
 }
 export function browseFolder(key){
   picker.at=key
+  $('#folderForm').hidden=true
+  $('.folderControls').hidden=false
+  $('[data-act=makeFolder]').hidden=key==='@unfiled'
   $('#findFolder').value=''
   const trail=[key]
   while(trail[0]!=='root')trail.unshift(category(trail[0])?.parent||'root')
@@ -88,10 +128,12 @@ function drawDestinations(){
       ${key===current?'<small class="here">目前位置</small>':''}${icon('nextFolder')}</button>`
   }).join('')||`<p>${q?'找不到符合的資料夾':at==='@unfiled'?'商品將不屬於任何分類。':'此層沒有其他資料夾'}</p>`
   list.scrollTop=0
-  const needsFolder=!folder&&at==='root'
-  $('.moveTarget').textContent=q?'請選擇搜尋結果':needsFolder?'請選擇目的地':at===current?'目前已在這裡':'移至「'+folderName(at)+'」'
+  const needsFolder=!folder&&at==='root', creating=!$('#folderForm').hidden
+  list.inert=creating
+  modal.classList.toggle('creatingFolder',creating)
+  $('.moveTarget').textContent=creating?'建立於「'+folderName(at)+'」':q?'請選擇搜尋結果':needsFolder?'請選擇目的地':at===current?'目前已在這裡':'移至「'+folderName(at)+'」'
   const ok=$('[data-act=confirmMove]')
-  ok.disabled=!!q||needsFolder||at===current
+  ok.disabled=creating||!!q||needsFolder||at===current
   ok.querySelector('span').textContent=folder&&at==='root'?'移到最上層':'移到這裡'
 }
 export function confirmMove(){
@@ -147,7 +189,7 @@ export function installDrag(manage){
   })
   document.addEventListener('pointerdown',ev=>{
     ignoreClick=false
-    if(!ev.isPrimary||ev.button!==0||drag)return
+    if(s.guest||!ev.isPrimary||ev.button!==0||drag)return
     const el=ev.target, folder=el.closest('[data-folder]'), product=el.closest('article[data-p]')
     if(folder){
       if(!el.closest('.nav,.handle'))return

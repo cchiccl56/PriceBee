@@ -25,7 +25,7 @@ export function edit(id){
 }
 function section(v,i){
   const k=`${i}.`
-  return `<div class="row"><h3>${i?'款式 '+i:'共用資料'}</h3>${i?b('delVar','移除款式','trash','danger',i):''}</div>
+  return `<div class="row" id="variant-${i}"><h3>${i?'款式 '+i:'共用資料'}</h3>${i?b('delVar','移除款式','trash','danger',i):''}</div>
   ${i?`<div class="duo">${bind(k+'name','款式名稱 *',v.name)}${bind(k+'model','款式型號',v.model)}</div>`:''}
   <h4>照片 · 第一張為封面</h4>
   <div class="photos">${v.images.map((img,j)=>`<div class="thumb"><button class="pic" data-act="viewPic" data-id="${i}:${j}">${photo(img)}</button>
@@ -33,13 +33,13 @@ function section(v,i){
    <div class="actions">${b('cover','封面','','',i+':'+j)}${b('leftPic','←','','',i+':'+j,'往前移')}${b('delPic','','close','ghost',i+':'+j,'刪除照片')}</div></div>`).join('')}</div>
   <label>上傳照片<input type="file" multiple accept="image/jpeg,image/png,image/webp" data-files="${i}"></label>
   <div class="line"><input id="url${i}" placeholder="貼上圖片網址（HTTP 或 HTTPS）">${b('urlPic','加入圖片','','',i)}</div>
-  <div class="row"><h4>尺寸與規格</h4>${b('addSpec','新增欄位','plus','',i)}</div>
+  <div class="row" id="spec-${i}"><h4>尺寸與規格</h4>${b('addSpec','新增欄位','plus','',i)}</div>
   ${v.rows.map((r,j)=>{
     const base=k+'rows.'+j+'.'
     return `<div class="specRow">${bind(base+'name','欄位',r.name,'text','材質、顏色…')}${bind(base+'value','內容',r.value)}${bind(base+'unit','數值單位',r.unit,'text','cm')}
     ${b('delSpec','','close','ghost',i+':'+j,'刪除規格')}</div>`
   }).join('')}
-  <div class="row"><h4>通路報價</h4>${b('addOffer','新增通路','plus','',i)}</div>
+  <div class="row" id="offer-${i}"><h4>通路報價</h4>${b('addOffer','新增通路','plus','',i)}</div>
   ${v.offers.map((o,j)=>{
     const base=k+'offers.'+j+'.'
     return `<div class="block"><div class="row"><b>通路 ${j+1}</b>${b('delOffer','移除通路','','danger',i+':'+j)}</div><div class="duo">
@@ -49,18 +49,22 @@ function section(v,i){
   }).join('')}`
 }
 function drawEditor(){
-  const scroll=modal.querySelector('section')?.scrollTop||0
+  const scroll=$('#editor')?modal.querySelector('section').scrollTop:0
   const a=draft.analysis
   show(orig?'編輯商品':'新增商品',`<div id="editor" class="form">
+  <div class="jump">${[['basics','基本資料'],['variant-0','照片'],['spec-0','規格'],['offer-0','報價'],['variants','款式'],['analysis','分析']].map(([key,n])=>b('jump',n,'','ghost',key)).join('')}</div>
+  <h3 id="basics">基本資料</h3>
   ${bind('0.name','商品名稱 *',draft.name)}
   <div class="duo">${bind('0.brand','品牌',draft.brand)}${bind('0.model','型號',draft.model)}</div>
   <label>商品分類<select data-bind="0.cat">${cats(draft.cat)}</select></label>
   ${bind('0.source_url','原始商品網址',draft.source_url)}${link(draft.source_url)}
   ${textArea('0.note','個人備註',draft.note)}
-  ${parts().map(section).join('<hr>')}
+  ${section(draft,0)}
+  <h3 id="variants">款式與報價</h3>
+  ${draft.variants.map((v,i)=>section(v,i+1)).join('<hr>')}
   <p>不同款式請分別加入對應報價。未知費用留空，確認免費才填 0。</p>
   ${b('addVar','新增尺寸、顏色或其他款式','plus')}
-  <hr><h3>GPT 分析</h3><p>清單欄位每行填寫一項。</p>
+  <hr><h3 id="analysis">GPT 分析</h3><p>清單欄位每行填寫一項。</p>
   ${[['pros','優點'],['cons','缺點'],['consumer_reviews','消費者評價'],['warnings','注意事項'],['source_urls','參考網址']].map(([key,n])=>textArea('0.analysis.'+key,n,Array.isArray(a[key])?a[key].join('\n'):a[key])).join('')}
   </div>`,(orig?b('delete','刪除','trash','danger',orig.id)+b('single','匯出','','',orig.id):'')+
    b('close','取消')+b('saveEdit','儲存商品','check','primary'))
@@ -175,6 +179,7 @@ export async function editorAction(act,id){
   switch(act){
     case 'add':case 'edit':return edit(id)
     case 'saveEdit':return saveEditor()
+    case 'jump':return $('#'+id).scrollIntoView({block:'start'})
     case 'delete':return deleteItems([byId(id)])
     case 'batch':return batch()
     case 'deleteBatch':return deleteItems(picks())
