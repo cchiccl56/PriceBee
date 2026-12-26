@@ -10,8 +10,8 @@ const listing = id => document.querySelector('#rows .pic[data-id="' + CSS.escape
 // Exclude this space and any inset padding from the shared element's dimensions.
 function frame(img, source = img) {
   if (!img || !source?.naturalWidth || !source.naturalHeight) return
-  const element = img.offsetWidth ? img : img.closest('.showObject')?.querySelector('canvas')
-  if (!element) return
+  const element = img
+  if (!element.offsetWidth) return
   const rect = element.getBoundingClientRect()
   const css = getComputedStyle(element)
   const width = rect.width - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
@@ -30,7 +30,6 @@ function frame(img, source = img) {
 export function installLightbox() {
   if (!Element.prototype.animate) return
   let version = 0
-  let stageOrigin
   const active = new Set()
   const stop = () => {
     version++
@@ -54,9 +53,7 @@ export function installLightbox() {
     const scale = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight))
     layer.width = Math.max(1, Math.round(img.naturalWidth * scale))
     layer.height = Math.max(1, Math.round(img.naturalHeight * scale))
-    const cutout = (img.closest('.showObject') || target.closest('.showObject'))?.querySelector('canvas')
-    const useCutout = cutout?.offsetWidth > 0 && getComputedStyle(cutout).opacity !== '0'
-    try { ctx.drawImage(useCutout ? cutout : img, 0, 0, layer.width, layer.height) } catch { return false }
+    try { ctx.drawImage(img, 0, 0, layer.width, layer.height) } catch { return false }
     layer.setAttribute('aria-hidden', 'true')
     Object.assign(layer.style, {
       position: 'fixed', zIndex: '100', pointerEvents: 'none', border: 'none',
@@ -74,7 +71,7 @@ export function installLightbox() {
       { opacity: 1, offset: .66 },
       { transform: 'none', opacity: 0 }
     ], duration)
-    play(target.closest('.showObject') || target, [{ opacity: 0 }, { opacity: 0, offset: .65 }, { opacity: 1 }], duration)
+    play(target, [{ opacity: 0 }, { opacity: 0, offset: .65 }, { opacity: 1 }], duration)
     travel.finished.then(() => layer.remove(), () => layer.remove())
     return true
   }
@@ -89,8 +86,7 @@ export function installLightbox() {
     if (action === 'zoom' && !trigger?.closest('.detailDialog')) return
     stop()
     const ticket = version
-    if (action === 'details') stageOrigin = trigger.closest('.showObject')?.querySelector('img')
-    const old = action === 'details' ? (stageOrigin || listing(id)) : opening ? hero() : zoom ? enlarged() : hero()
+    const old = action === 'details' ? listing(id) : opening ? hero() : zoom ? enlarged() : hero()
     const from = frame(old)
     const item = dialog.querySelector('.details')?.dataset.item
     const direction = action === 'prev' || id === '-1' ||
@@ -98,9 +94,7 @@ export function installLightbox() {
     function run() {
       if (ticket !== version || motion.matches || closing === dialog.open) return
       if (closing) {
-        const stage = stageOrigin?.isConnected && stageOrigin.closest('.showObject')?.dataset.id === item
-        if (item || zoom) fly(old, from, zoom ? hero() : stage ? stageOrigin : listing(item), true)
-        if (!zoom) stageOrigin = undefined
+        if (item || zoom) fly(old, from, zoom ? hero() : listing(item), true)
         return
       }
       const picture = zoom ? enlarged() : hero()

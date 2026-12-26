@@ -36,7 +36,7 @@ for(const name of ['album','lightbox','motion','core','organize','editor','excha
       text=replace(text,"'PriceBee-draft-v1'","'PriceBee-sites-draft-v1'")
     }
     if(name==='view'){
-      text=replace(text,"s.locked?b('logout','登出','','ghost'):''","s.locked?b('logout','登出 ChatGPT','','ghost'):''")
+      text=replace(text,"s.locked?b('logout','登出','logout','ghost'):''","s.locked?b('logout','登出 ChatGPT','logout','ghost'):''")
     }
     return text
   })

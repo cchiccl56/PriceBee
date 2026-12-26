@@ -1,11 +1,12 @@
-import {studio,mountStudio,refreshStudio,shelfLinks} from './album.js'
+import {renderLight} from './motion.js'
+import {shelfLinks} from './album.js'
 import {esc as e,fmt,money,options,selected,choiceKey,images,totals,descendants} from './core.js'
 import {s,$,modal,btn as b,icon,opt,catLabel,category,photo,picks,show} from './ui.js'
 const groupName=g=>g?'B':'A'
 const getChoice=(p,g=s.group)=>selected(p,g)
 // Expansion belongs to this tab. Reopening PriceBee starts at the top level.
 const expanded=new Set()
-const emptyArt='<img class="art" src="/assets/bee.svg" alt="">'
+const emptyArt='<img class="art" src="/assets/bee.svg?v=10" alt="">'
 
 function categoryTree(){
   const children=new Map(),counts=new Map()
@@ -25,12 +26,12 @@ function categoryTree(){
     return children.get(parent).map(({id,name})=>{
       const nested=children.has(id),open=nested&&expanded.has(id)
       const label=e((open?'收合':'展開')+'「'+name+'」的子分類')
-      return `<div data-folder="${id}" class="branch ${id===s.cat?'active':''}" style="padding-left:${Math.min(depth,5)*14}px">
+      return `<div data-folder="${id}" class="branch ${id===s.cat?'active':''}" style="--level:${Math.min(depth,6)}">
         <button type="button" class="nav" data-act="cat" data-id="${id}" title="${e(catLabel(id))}" ${id===s.cat?'aria-current="true"':''}>
           <i class="folderGrip">${icon('folder')}</i><span>${e(name)}</span><small>${counts.get(id)}</small>
         </button>
         ${s.guest?'':b('folderMenu','','more','ghost',id,'「'+name+'」的更多操作')}
-        ${nested?`<button type="button" class="disclosure" data-act="branch" data-id="${id}" aria-expanded="${open}" aria-label="${label}" title="${label}"></button>`:''}
+        ${nested?`<button type="button" class="disclosure" data-act="branch" data-id="${id}" aria-expanded="${open}" aria-label="${label}" title="${label}">${icon('nextFolder')}</button>`:''}
       </div>${open?branch(id,depth+1):''}`
     }).join('')
   }
@@ -53,18 +54,18 @@ export function toggleBranch(id){
 }
 function side(){
   const nav=(id,ic,n)=>`<button data-act="cat" data-id="${id}" class="nav ${id===s.cat?'active':''}">${icon(ic)}<span>${e(catLabel(id))}</span><small>${n}</small></button>`
-  return `<div class="scrim" data-act="dismiss"></div><aside><div class="drawerHead">分類目錄${b('dismiss','','close','ghost mobile','','關閉導覽')}</div>
-    <nav>${nav('all','box',s.doc.products.length)}${nav('@favorites','star',s.doc.products.filter(p=>p.favorite).length)}${nav('root','inbox',s.doc.products.filter(p=>p.cat==='root').length)}
-    <div class="sideTitle" data-top title="${s.guest?'瀏覽分類':'拖曳資料夾到這裡即可移回最上層'}">商品分類${s.guest?'':b('manage','','settings','ghost','','管理分類')+b('newcat','','plus','ghost','','新增分類')}</div>
+  return `<div class="scrim" data-act="dismiss"></div><aside id="folders"><div class="drawerHead">商品資料庫${b('dismiss','','close','ghost mobile','','關閉導覽')}</div>
+    <nav aria-label="商品分類">${nav('all','box',s.doc.products.length)}${nav('@favorites','star',s.doc.products.filter(p=>p.favorite).length)}${nav('root','inbox',s.doc.products.filter(p=>p.cat==='root').length)}
+    <div class="sideTitle" data-top title="${s.guest?'瀏覽分類':'拖曳資料夾到這裡即可移回最上層'}"><span>商品分類</span>${s.guest?'':b('manage','','settings','ghost','','管理分類')+b('newcat','','plus','ghost','','新增分類')}</div>
     <div id="categoryTree">${categoryTree()}</div></nav>
     <div class="tools">${s.guest?'':b('import','匯入商品','upload','ghost')+b('export','匯出商品','download','ghost')+b('help','使用說明','help','ghost')+b('backup','備份與還原','storage','ghost')}
     ${b('theme',s.doc.prefs.theme==='dark'?'淺色模式':'深色模式',s.doc.prefs.theme==='dark'?'sun':'moon','ghost')}
-    ${s.locked?b('logout','登出','','ghost'):''}</div></aside>`
+    ${s.locked?b('logout','登出','logout','ghost'):''}</div></aside>`
 }
-export function visible(query=s.query){
+export function visible(){
   const ids=descendants(s.doc,s.cat)
   const rows=s.doc.products.filter(p=>(s.cat==='@favorites'?p.favorite:s.cat==='all'||ids.includes(p.cat)) &&
-    [p.name,p.model,p.brand,p.note].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+    [p.name,p.model,p.brand,p.note].join(' ').toLowerCase().includes(s.query.trim().toLowerCase()))
   const {sort}=s.doc.prefs
   return sort==='name'||sort==='brand'?rows.sort((a,b)=>(a[sort]||'').localeCompare(b[sort]||'','zh-TW')):rows
 }
@@ -253,7 +254,6 @@ export function refreshChoice(p,g){
     $(`#modal [data-total="${g}"]`).innerHTML=groupSummary(g)
   }
   if(g!==s.group)return
-  refreshStudio(p)
   const select=$(`#rows [data-select="${p.id}"]`)
   if(select)select.value=choiceKey(a)
   const article=$(`#rows article[data-p="${p.id}"]`)
@@ -319,7 +319,7 @@ function toolbar(mode,density,sort,heading){
   const views=[['grid','卡片'],['list','清單'],['compare','比較']]
   const back=!comparing&&parent?b('shelf',parent==='root'?'全部商品':category(parent)?.name||'上一層','back','ancestor',parent==='root'?'all':parent):''
   return `<div class="toolbar">
-    <div class="titles">${back}<h2>${e(heading)}</h2><small id="qty"></small>${comparing||s.cat==='@favorites'?`<em lang="en">${comparing?'Side by Side':'Favourites'}</em>`:''}</div>
+    <div class="titles">${back}<h2>${e(heading)}</h2><small id="qty"></small><span class="silk" aria-hidden="true"></span></div>
     <div class="switches">
     ${comparing?`<label class="inline" ${picks().length<2?'hidden':''}><input type="checkbox" id="hide" ${s.hide?'checked':''}>隱藏相同<span>規格</span></label>`:`
       <label class="setting" title="商品排序">${icon('sort')}<select id="sort" aria-label="商品排序">${sorts.map(([k,n])=>opt(k,s.guest&&k==='manual'?'預設排序':n,sort)).join('')}</select></label>
@@ -336,7 +336,7 @@ function toolbar(mode,density,sort,heading){
 }
 function mast(comparing){
   return `<header class="mast">
-    <button class="brand" data-act="home" aria-label="PriceBee 首頁"><img src="/assets/bee.svg" alt="">PriceBee</button>
+    <button class="brand" data-act="home" aria-label="PriceBee 首頁"><img src="/assets/bee.svg?v=10" alt="">PriceBee</button>
     <div class="chaptersNav">
       ${b('home','商品總覽','',s.cat==='all'&&!comparing?'here':'')}
       ${b('menu','商品分類','menu','openMenu','','商品分類')}
@@ -350,6 +350,12 @@ function mast(comparing){
     </div>
   </header>`
 }
+export function syncFolderButton(){
+  const btn=$('.openMenu')
+  if(!btn)return
+  btn.setAttribute('aria-controls','folders')
+  btn.setAttribute('aria-expanded',document.body.classList.contains('drawer')?document.body.classList.contains('open'):!s.doc.prefs.collapsed)
+}
 export function render(){
   const scroll=$('aside nav')?.scrollTop||0
   const {mode,density,theme,sort,collapsed}=s.doc.prefs
@@ -360,16 +366,16 @@ export function render(){
   document.body.classList.toggle('comparing',mode==='compare')
   document.body.classList.toggle('searching',!!s.query)
   const heading=mode==='compare'?'商品比較':category()?.name||catLabel(s.cat)
-  const album=studio(visible(''),p=>({img:photosOf(p)[0],price:cardPrice(p,getChoice(p),true)}))
-  $('#app').innerHTML=`<main>${mast(mode==='compare')}${album}
+  $('#app').innerHTML=`<main>${mast(mode==='compare')}
     <div class="work">${side()}
       <section class="catalog" aria-label="${e(heading)}">${toolbar(mode,density,sort,heading)}
       <div id="rows"></div>
-      <footer class="end">${b('top','回到頂端','', 'ghost')}<span><img src="/assets/bee.svg" alt="">PriceBee</span></footer></section>
+      <footer class="end">${b('top','回到頂端','', 'ghost')}<span><img src="/assets/bee.svg?v=10" alt="">PriceBee</span></footer></section>
     </div>
     <div id="bar"></div></main>`
   drawRows();drawBar();s.updateStatus()
-  mountStudio()
+  syncFolderButton()
+  renderLight()
   $('aside nav').scrollTop=scroll
   const active=$('.shelves .here')
   if(active)active.parentNode.scrollLeft=active.offsetLeft-active.parentNode.offsetLeft-28

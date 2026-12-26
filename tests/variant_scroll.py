@@ -15,7 +15,10 @@ from server import create_app
 def seed(app):
     products = [
         dict(id=f'p{i}', name=f'測試商品 {i}', cat='root', variants=[
-            dict(name='白', specs={'顏色': '白'}, offers=[dict(merchant='A', currency='TWD', price=100)]),
+            dict(name='白', specs={'顏色': '白'}, offers=[
+                dict(merchant='A', currency='TWD', price=100),
+                dict(merchant='C', currency='TWD', price=120)
+            ]),
             dict(name='黑', specs={'顏色': '黑', '尺寸': '80 cm'}, offers=[
                 dict(merchant='B', currency='TWD', price=200, installation=10, shipping=5)
             ])
@@ -56,24 +59,38 @@ def test_layout(browser, base, mobile):
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(base)
     loc = page.locator
-    # The second device inherits the first device's saved comparison mode.
+    # Start both devices in the same catalogue view.
     loc('.toolbar [data-act=mode][data-id=grid]').click()
     loc('article').first.wait_for()
     for mode in ['grid','list']:
         if mode=='list':
             loc('[data-act=mode][data-id=list]').click()
         item = loc('article[data-p=p26]')
-        select = item.locator('select')
+        select = item.locator('[data-select]')
+        pick = item.locator('[data-pick]')
+        assert not pick.is_checked()
         choose(page, select, '1:0')
-        assert item.locator('[data-pick]').is_checked()
+        assert not pick.is_checked()
         assert item.locator('[data-quick=price]').input_value() == '100'
+        choose(page, select, '1:1')
+        assert not pick.is_checked() and not loc('#bar').is_visible()
+        assert item.locator('[data-quick=price]').input_value() == '120'
+        pick.check()
+        assert select.input_value() == '1:1' and '120' in loc('#bar').inner_text()
         choose(page, select, '2:0')
+        assert pick.is_checked()
         assert item.locator('[data-quick=price]').input_value() == '200'
         assert '80 cm' in item.inner_text() and '215' in loc('#bar').inner_text()
         assert 'A 組 1' in loc('[data-act=group]').first.inner_text()
         choose(page, select, '')
-        assert item.locator('[data-quick=price]').count() == 0
+        assert pick.is_checked() and item.locator('[data-quick=price]').count() == 0
+        choose(page, select, '1:0')
+        choose(page, select, '1:1')
+        assert pick.is_checked() and '120' in loc('#bar').inner_text()
+        pick.uncheck()
+        assert select.input_value() == '1:1' and not loc('#bar').is_visible()
 
+    loc('[data-pick=p26]').check()
     for i in range(12):
         loc(f'[data-pick=p{i}]').check()
     loc('[data-act=mode][data-id=compare]').first.click()
@@ -86,21 +103,25 @@ def test_layout(browser, base, mobile):
     assert '315' in loc('dialog[open]').inner_text() and '315' in loc('#bar').inner_text()
     loc('dialog footer [data-act=close]').click()
     assert loc('table [data-select=p10]').input_value() == '1:0'
+    assert loc('.compareName').count() == 13
     assert not errors, errors
     page.close()
 
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
-        app = create_app(tmp)
-        seed(app)
-        server = create_server(app, host='127.0.0.1', port=0)
-        threading.Thread(target=server.run, daemon=True).start()
         browser = pw.chromium.launch(channel='msedge', headless=True)
         try:
             for mobile in (False, True):
-                test_layout(browser, f'http://127.0.0.1:{server.effective_port}', mobile)
-            print('PASS variant scroll and focus on desktop and mobile')
+                # A saved offer on p10 must not change the next viewport's totals.
+                app = create_app(Path(tmp) / ('mobile' if mobile else 'desktop'))
+                seed(app)
+                server = create_server(app, host='127.0.0.1', port=0)
+                threading.Thread(target=server.run, daemon=True).start()
+                try:
+                    test_layout(browser, f'http://127.0.0.1:{server.effective_port}', mobile)
+                finally:
+                    server.close()
+            print('PASS explicit picks, variant and merchant changes, scroll and focus on desktop and mobile')
         finally:
             browser.close()
-            server.close()

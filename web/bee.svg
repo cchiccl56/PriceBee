@@ -1,10 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" fill="#35281e">
-  <g id="wing">
-    <path d="M20 23C17 5 8 3 4 9c-5 8 6 14 16 14ZM17 20C9 13 9 11 9 11c2 2 5 4 8 9Z" fill-rule="evenodd"/>
-    <path d="M15 24C7 22 2 28 6 32c4 4 8-2 9-8Z"/>
-    <path d="M22 11Q21 5 17 4" fill="none" stroke="#35281e" stroke-width="1.8" stroke-linecap="round"/>
-  </g>
-  <use href="#wing" transform="translate(44) scale(-1 1)"/>
-  <circle cx="22" cy="13" r="3.2"/>
-  <path d="M17.5 26q.6-8.4 4.5-8.4t4.5 8.4ZM17.3 28h9.4l-.2 4h-9zM18 34h8l-4 6Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="7" y1="39" x2="48" y2="3" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0554ef"/><stop offset=".43" stop-color="#279fff"/><stop offset=".76" stop-color="#6bdaff"/><stop offset="1" stop-color="#818aff"/>
+    </linearGradient>
+    <linearGradient id="iris" x1="16" y1="58" x2="56" y2="12" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1f45f2"/><stop offset=".45" stop-color="#254fff"/><stop offset=".68" stop-color="#6943fa"/><stop offset="1" stop-color="#bb91ff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M4 39C5 20 15 5 34 5h21c-12 1-16 8-20 18C28 40 16 42 4 39Z"/>
+  <path fill="url(#iris)" d="M60 11C58 39 44 59 21 59H6c12-3 21-11 27-23C40 21 44 12 60 11Z"/>
 </svg>

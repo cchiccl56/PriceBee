@@ -1,9 +1,9 @@
 import {installLightbox} from './lightbox.js'
 import {installMotion} from './motion.js'
-import {stepStudio,jumpToCollection,registerGestures,refreshStudio} from './album.js'
+import {registerGestures} from './album.js'
 import {esc as e,selected,choiceKey,rememberChoice,addOffer,exchange} from './core.js'
 import {s,$,btn as b,byId,api,modal,toast,show,zoom,turn,saveFile,category} from './ui.js'
-import {render,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice,toggleFavorite,refreshPrice,libraryOptions,productDetail,visible} from './view.js'
+import {render,syncFolderButton,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice,toggleFavorite,refreshPrice,libraryOptions,productDetail,visible} from './view.js'
 import {editorAction,editorInput,addPhotos,manage} from './editor.js'
 import {exchangeAction,readJson,fileChanged,preload} from './exchange.js'
 
@@ -88,7 +88,7 @@ function apply(data){
   render()
 }
 function login(msg=''){
-  $('#app').innerHTML=`<div class="login"><div class="brand"><img src="/assets/bee.svg" alt="">PriceBee</div>
+  $('#app').innerHTML=`<div class="login"><div class="brand"><img src="/assets/bee.svg?v=10" alt="">PriceBee</div>
     <h2>登入私人資料庫</h2><form id="login"><input type="password" autocomplete="current-password" required placeholder="私人密碼"><p class="warn">${e(msg)}</p><button class="primary">登入</button></form></div>`
   $('#login').onsubmit=async event=>{
     event.preventDefault()
@@ -160,18 +160,16 @@ let lastView={mode:'grid',scroll:0}
 function actCategory(id){
   s.cat=id;s.query='';document.body.classList.remove('open')
   if(s.doc.prefs.mode==='compare'){s.doc.prefs.mode=lastView.mode;commit()}else render()
-  if($('.studio'))$('.catalog').scrollIntoView({block:'start'})
-  else window.scrollTo(0,0)
+  window.scrollTo(0,0)
 }
 function enterMode(id){
   if(id===s.doc.prefs.mode)return
   if(id==='compare')lastView={mode:s.doc.prefs.mode,scroll:window.scrollY}
   s.doc.prefs.mode=id;commit()
-  if($('.studio'))$('.catalog').scrollIntoView({block:'start'})
-  else window.scrollTo(0,0)
+  window.scrollTo(0,0)
 }
 async function act(act,id){
-  if(s.guest&&!['pair','discover','home','compareNow','favourites','pickStage','step','shelf','top','dismiss','browseItem','favorite','details','detailPhoto','branch','menu','cat','theme','clearSearch','returnToItems','mode','group','summary','removePick','zoom','prev','next','unzoom','close','reload','libraryOptions','clearPicks'].includes(act))return
+  if(s.guest&&!['pair','home','compareNow','favourites','shelf','top','dismiss','browseItem','favorite','details','detailPhoto','branch','menu','cat','theme','clearSearch','returnToItems','mode','group','summary','removePick','zoom','prev','next','unzoom','close','reload','libraryOptions','clearPicks'].includes(act))return
   switch(act){
     case 'pair':{
       const group=s.groups[s.group]
@@ -182,16 +180,13 @@ async function act(act,id){
       if($('#rows table'))window.scrollTo(0,0)
       return
     }
-    case 'discover':return jumpToCollection()
-    case 'step':return stepStudio(+id)
-    case 'pickStage':return $(`article[data-p="${id}"] [data-pick]`)?.click()
     case 'top':return window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
     case 'home':{
       s.cat='all';s.query='';document.body.classList.remove('open')
       if(s.doc.prefs.mode!=='grid'){s.doc.prefs.mode='grid';commit()}else render()
       window.scrollTo(0,0);return
     }
-    case 'dismiss':document.body.classList.remove('open');$('.openMenu')?.focus({preventScroll:true});return
+    case 'dismiss':document.body.classList.remove('open');syncFolderButton();$('.openMenu')?.focus({preventScroll:true});return
     case 'favourites':return actCategory('@favorites')
     case 'shelf':return actCategory(id)
     case 'compareNow':return enterMode('compare')
@@ -221,10 +216,11 @@ async function act(act,id){
     case 'menu':
       if(s.guest||matchMedia('(max-width: 800px)').matches){
         document.body.classList.toggle('open')
+        syncFolderButton()
         if(document.body.classList.contains('open'))$('aside [data-act=dismiss]')?.focus({preventScroll:true})
       }else{
-        if(!s.doc.prefs.collapsed&&$('.catalog').getBoundingClientRect().top>100)jumpToCollection()
-        else{s.doc.prefs.collapsed=!s.doc.prefs.collapsed;commit();if(!s.doc.prefs.collapsed)jumpToCollection()}
+        s.doc.prefs.collapsed=!s.doc.prefs.collapsed
+        commit()
       }
       return
     case 'cat':return actCategory(id)
@@ -310,7 +306,6 @@ document.addEventListener('input',ev=>{
     if(!a.o)a.o=addOffer(a.v)
     a.o.price=el.value===''?null:Number(el.value)
     refreshPrice(el,a.o)
-    refreshStudio(p)
     field=a.i?'variants':'offers'
   }
   if(!p.manual.includes(field))p.manual.push(field)
@@ -332,7 +327,7 @@ document.addEventListener('change',ev=>{
     const group=Number(el.dataset.group)
     const p=byId(el.dataset.select)
     rememberChoice(p,group,el.value)
-    s.groups[group][p.id]=true
+    // A quote preference is independent of explicit membership in a comparison.
     s.doc.prefs.activeGroup=s.group?'B':'A'
     changed()
     refreshChoice(p,group)
@@ -358,7 +353,7 @@ document.addEventListener('keydown',ev=>{
     if($('#zoom').open)turn(dir)
     else if(modal.open&&$('.detailDialog'))act('browseItem',String(dir)).catch(report)
   }
-  if(ev.key==='Escape'&&!modal.open&&!$('#zoom').open)document.body.classList.remove('open')
+  if(ev.key==='Escape'&&!modal.open&&!$('#zoom').open&&document.body.classList.contains('open'))act('dismiss')
 })
 document.addEventListener('dragover',ev=>{if(ev.target.closest('#drop'))ev.preventDefault()})
 document.addEventListener('drop',ev=>{
@@ -379,4 +374,5 @@ const narrow=matchMedia('(max-width: 800px)')
 narrow.addEventListener('change',()=>{
   document.body.classList.remove('open')
   document.body.classList.toggle('drawer',!!s.guest||narrow.matches)
+  syncFolderButton()
 })

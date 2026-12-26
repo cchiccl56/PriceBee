@@ -1,4 +1,4 @@
-"""The product stage and comparison entry, isolated from the live catalogue."""
+"""The visitor catalogue and comparison entry, isolated from the live catalogue."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -22,29 +22,43 @@ def verify(browser, url, width):
     page.route('**/api/version', visitor)
     page.goto(url)
     find = page.locator
-    find('body.viewer .studio').wait_for()
+    find('body.viewer #rows article').first.wait_for()
+    assert find('#rows article').count() == 3
+    assert find('.studio:visible,.cover:visible').count() == 0
     assert find('[data-act=edit],[data-quick],[data-act=add]').count() == 0
-    find('.studio .spotlight.revealed').wait_for()
-    assert find('.studio .spotlight').get_attribute('data-id') == 'second'
-    find('[data-act=step][data-id="1"].showObject').click()
-    assert find('.studio .spotlight').get_attribute('data-id') == 'third'
-    find('.studio .spotlight').click()
-    assert find('dialog .details').get_attribute('data-item') == 'third'
-    find('dialog footer [data-act=close]').click()
-    find('.stepper [data-id="-1"]').click()
-    find('[data-act=pickStage]').click()
-    assert find('[data-p=second] [data-pick]').is_checked()
-    assert find('.studio').evaluate('e=>!e.scrollTop&&!e.scrollLeft')
-    find('[data-act=pickStage]').click()
     find('.shelves [data-id=bed]').click()
-    assert find('article').count() == 2
-    find('article .name').first.click()
+    assert find('#rows article').count() == 2
+    first = find('article[data-p=first]')
+    chosen = first.locator('[data-pick]')
+    quote = first.locator('[data-select]')
+    quote.select_option('0:1')
+    assert not chosen.is_checked() and not find('#bar').is_visible()
+    page.reload()
+    first.wait_for()
+    assert quote.input_value() == '0:1' and not chosen.is_checked()
+
+    first.locator('.pic').click()
+    assert find('dialog .details').get_attribute('data-item') == 'first'
+    find('dialog .heroPic img').evaluate('img=>img.decode()')
+    find('dialog .heroPic').click()
+    find('#zoom[open] img').evaluate('img=>img.decode()')
+    find('#zoom [data-act=unzoom]').click()
+    detail_quote = find('#modal [data-select]')
+    detail_pick = find('#modal footer [data-pick]')
+    detail_quote.select_option('0:0')
+    assert not detail_pick.is_checked() and not chosen.is_checked()
+    detail_pick.check()
+    detail_quote.select_option('0:1')
+    assert detail_pick.is_checked() and chosen.is_checked()
+    assert quote.input_value() == '0:1'
+    find('#modal [data-act=browseItem][data-id="1"]').focus()
     page.keyboard.press('ArrowRight')
     assert find('.details').get_attribute('data-item') == 'second'
     find('dialog footer [data-act=close]').click()
-    find('.toolbar [data-id=compare]').click()
-    find('[data-act=pair][data-id=first]').click()
-    find('[data-act=pair][data-id=second]').click()
+    find('article[data-p=second] [data-pick]').check()
+    find('#bar [data-id=compare]').click()
+    assert find('.compareName').count() == 2
+    find('table [data-select=first]').select_option('0:0')
     assert find('.compareName').count() == 2
     for pic in find('table button.pic').all():
         pic.hover()
@@ -53,9 +67,21 @@ def verify(browser, url, width):
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
     find('table .star').first.click()
     find('#bar [data-act=returnToItems]').click()
+    assert chosen.is_checked() and quote.input_value() == '0:0'
+    find('#bar [data-act=clearPicks]').click()
+    assert not chosen.is_checked() and quote.input_value() == '0:0'
+
+    # The standalone comparison page is another explicit route to selection.
+    find('.toolbar [data-id=compare]').click()
+    find('[data-act=pair][data-id=first]').click()
+    find('[data-act=pair][data-id=second]').click()
+    assert find('.compareName').count() == 2
+    find('#bar [data-act=returnToItems]').click()
     page.reload()
+    first.wait_for()
+    assert chosen.is_checked() and quote.input_value() == '0:0'
     find('.mast [data-act=favourites]').click()
-    assert find('article').count() == 1
+    assert find('article').count() == 1 and first.is_visible()
     assert not errors and not writes, (errors, writes)
     page.close()
 
@@ -68,6 +94,7 @@ if __name__ == '__main__':
                    products=[dict(id=k, name=k, cat=c, offers=[dict(price=150, currency='TWD')])
                              for k, c in [('first', 'bed'), ('second', 'bed'), ('third', 'desk')]],
                    prefs={}, fields=[])
+        doc['products'][0]['offers'].append(dict(merchant='門市', price=200, currency='TWD'))
         from io import BytesIO
         image = (Path(__file__).resolve().parents[1] / 'web/icon-192.png').read_bytes()
         upload = app.test_client().post('/api/photo', headers={'Origin': 'http://localhost'},
@@ -83,7 +110,7 @@ if __name__ == '__main__':
         try:
             for width in [390, 1280]:
                 verify(browser, f'http://127.0.0.1:{server.effective_port}', width)
-            print('PASS stage, shared photographs, switching and equal comparison frame heights')
+            print('PASS visitor detail, manual comparison, preferences, equal photo frames and favorites')
         finally:
             browser.close()
             server.close()

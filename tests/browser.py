@@ -84,6 +84,19 @@ def run(browser, base):
     assert child.is_visible() and not leaf.is_visible()
     loc('nav [data-act=branch]').nth(1).press("Enter")
     assert leaf.is_visible() and loc('article').count()==9
+    # A short screen must scroll the folder tree without painting over the tools.
+    viewport=page.viewport_size
+    page.set_viewport_size(dict(width=1100,height=430))
+    assert top.locator("svg").count()==1
+    assert loc('aside nav').evaluate("""nav=>{
+        const tools=document.querySelector('aside .tools')
+        const box=el=>el.getBoundingClientRect()
+        nav.scrollTop=nav.scrollHeight
+        return nav.scrollTop>0 && box(nav).bottom<=box(tools).top &&
+          box(tools).bottom<=innerHeight && nav.scrollWidth<=nav.clientWidth+1
+    }""")
+    loc('aside nav').evaluate('n=>n.scrollTop=0')
+    page.set_viewport_size(viewport)
     page.screenshot(path=OUT/"categories.png")
     leaf.click()
     assert loc('article').count()==1 and leaf.is_visible()
