@@ -1,6 +1,7 @@
+import {room,jumpToCollection,registerGestures} from './album.js'
 import {esc as e,selected,choiceKey,rememberChoice,addOffer,exchange} from './core.js'
 import {s,$,btn as b,byId,api,modal,toast,show,zoom,turn,saveFile,category} from './ui.js'
-import {render,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice,toggleFavorite,refreshPrice,libraryOptions,productDetail} from './view.js'
+import {render,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice,toggleFavorite,refreshPrice,libraryOptions,productDetail,visible} from './view.js'
 import {editorAction,editorInput,addPhotos,manage} from './editor.js'
 import {exchangeAction,readJson,fileChanged,preload} from './exchange.js'
 
@@ -104,6 +105,7 @@ async function boot(){
       data.doc=draft.doc;data.rev=draft.rev
     }
     s.group=data.doc.prefs.activeGroup==='B'?1:0
+    if(!s.guest&&data.doc.prefs.mode==='compare'&&!Object.keys(s.groups[s.group]).length)data.doc.prefs.mode='grid'
     apply(data);initialized=true
     if(draft&&!conflict)changed()
     if(conflict)statusDialog()
@@ -153,9 +155,49 @@ function statusDialog(){
   else toast(s.remote?'使用私人伺服器，每 8 秒檢查更新':'資料保存在這台電腦，尚未連接雲端')
 }
 let lastView={mode:'grid',scroll:0}
+function actCategory(id){
+  s.cat=id;s.query='';document.body.classList.remove('open')
+  if(s.doc.prefs.mode==='compare'){s.doc.prefs.mode=lastView.mode;commit()}else render()
+  if($('.cover'))$('.catalog').scrollIntoView({block:'start'})
+  else window.scrollTo(0,0)
+}
+function enterMode(id){
+  if(id===s.doc.prefs.mode)return
+  if(id==='compare')lastView={mode:s.doc.prefs.mode,scroll:window.scrollY}
+  s.doc.prefs.mode=id;commit()
+  if($('.cover'))$('.catalog').scrollIntoView({block:'start'})
+  else window.scrollTo(0,0)
+}
 async function act(act,id){
-  if(s.guest&&!['favorite','details','detailPhoto','branch','menu','cat','theme','clearSearch','returnToItems','mode','group','summary','removePick','zoom','prev','next','unzoom','close','reload','libraryOptions','clearPicks'].includes(act))return
+  if(s.guest&&!['pair','discover','home','compareNow','favourites','room','shelf','top','dismiss','browseItem','favorite','details','detailPhoto','branch','menu','cat','theme','clearSearch','returnToItems','mode','group','summary','removePick','zoom','prev','next','unzoom','close','reload','libraryOptions','clearPicks'].includes(act))return
   switch(act){
+    case 'pair':{
+      const group=s.groups[s.group]
+      if(Object.hasOwn(group,id))delete group[id]
+      else group[id]=true
+      if(s.guest)saveViewer()
+      render()
+      if($('#rows table'))window.scrollTo(0,0)
+      return
+    }
+    case 'discover':return jumpToCollection()
+    case 'room':return room(id)
+    case 'top':return window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+    case 'home':{
+      s.cat='all';s.query='';document.body.classList.remove('open')
+      if(s.doc.prefs.mode!=='grid'){s.doc.prefs.mode='grid';commit()}else render()
+      window.scrollTo(0,0);return
+    }
+    case 'dismiss':document.body.classList.remove('open');$('.openMenu')?.focus({preventScroll:true});return
+    case 'favourites':return actCategory('@favorites')
+    case 'shelf':return actCategory(id)
+    case 'compareNow':return enterMode('compare')
+    case 'browseItem':{
+      const items=s.doc.prefs.mode==='compare'?s.doc.products.filter(p=>Object.hasOwn(s.groups[s.group],p.id)):visible()
+      if(!items.length)return
+      const at=items.findIndex(p=>p.id===$('.details').dataset.item)
+      return productDetail(items[(at+items.length+Number(id))%items.length])
+    }
     case 'details':return productDetail(byId(id))
     case 'detailPhoto':{
       const index=Number(id)
@@ -173,20 +215,21 @@ async function act(act,id){
     case 'browseFolder':case 'upFolder':return browseFolder(id)
     case 'confirmMove':return confirmMove()
     case 'branch':return toggleBranch(id)
-    case 'menu':if(s.guest||matchMedia('(max-width: 800px)').matches)document.body.classList.toggle('open')
-      else{s.doc.prefs.collapsed=!s.doc.prefs.collapsed;commit()}return
-    case 'cat':s.cat=id;s.query='';document.body.classList.remove('open')
-      if(s.doc.prefs.mode==='compare'){s.doc.prefs.mode=lastView.mode;commit()}else render()
-      window.scrollTo(0,0)
+    case 'menu':
+      if(s.guest||matchMedia('(max-width: 800px)').matches){
+        document.body.classList.toggle('open')
+        if(document.body.classList.contains('open'))$('aside [data-act=dismiss]')?.focus({preventScroll:true})
+      }else{
+        if(!s.doc.prefs.collapsed&&$('.catalog').getBoundingClientRect().top>100)jumpToCollection()
+        else{s.doc.prefs.collapsed=!s.doc.prefs.collapsed;commit();if(!s.doc.prefs.collapsed)jumpToCollection()}
+      }
       return
+    case 'cat':return actCategory(id)
     case 'theme':s.doc.prefs.theme=s.doc.prefs.theme==='dark'?'light':'dark';return commit()
     case 'clearSearch':s.query='';return render()
     case 'returnToItems':
       s.doc.prefs.mode=lastView.mode;commit();window.scrollTo(0,lastView.scroll);return
-    case 'mode':
-      if(id===s.doc.prefs.mode)return
-      if(id==='compare')lastView={mode:s.doc.prefs.mode,scroll:window.scrollY}
-      s.doc.prefs.mode=id;commit();window.scrollTo(0,0);return
+    case 'mode':return enterMode(id)
     case 'group':s.group=+id;if(s.guest)saveViewer();return render()
     case 'summary':return summary()
     case 'removePick':{
@@ -250,7 +293,7 @@ modal.addEventListener('close',()=>{
 })
 document.addEventListener('input',ev=>{
   const el=ev.target
-  if(el.id==='search'){s.query=el.value;drawRows();return}
+  if(el.id==='search'){s.query=el.value;drawRows();window.scrollTo(0,0);return}
   if(modal.contains(el)){editorInput(el).catch(report);return}
   const key=el.dataset.quick
   if(!key||s.guest)return
@@ -301,8 +344,14 @@ document.addEventListener('change',ev=>{
     else if(select)select.selectedOptions[0].textContent=selected(p,s.group).label
   }
 })
+registerGestures()
 installDrag(manage)
 document.addEventListener('keydown',ev=>{
+  if((ev.key==='ArrowLeft'||ev.key==='ArrowRight')&&!ev.target.matches('select,input,textarea')){
+    const dir=ev.key==='ArrowLeft'?-1:1
+    if($('#zoom').open)turn(dir)
+    else if(modal.open&&$('.detailDialog'))act('browseItem',String(dir)).catch(report)
+  }
   if(ev.key==='Escape'&&!modal.open&&!$('#zoom').open)document.body.classList.remove('open')
 })
 document.addEventListener('dragover',ev=>{if(ev.target.closest('#drop'))ev.preventDefault()})
@@ -320,3 +369,8 @@ document.addEventListener('visibilitychange',poll)
 setInterval(poll,8000)
 if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{})
 boot()
+const narrow=matchMedia('(max-width: 800px)')
+narrow.addEventListener('change',()=>{
+  document.body.classList.remove('open')
+  document.body.classList.toggle('drawer',!!s.guest||narrow.matches)
+})

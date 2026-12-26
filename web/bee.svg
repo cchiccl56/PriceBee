@@ -1,1 +1,10 @@
-<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"><g stroke="#28261f" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" transform="rotate(-18 24 24)"><path d="M7 29H2" /><path fill="#fffdf4" d="M22 21C-2 6 25-5 24 18C28-4 50 11 26 21Z"/><rect x="6" y="17" width="37" height="23" rx="11.5" fill="#ffcc48"/><path d="M16 18q-5 11 0 21m9-21q-5 11 0 21" stroke-width="5"/><circle cx="35" cy="27" r="2.3" stroke="none" fill="#28261f"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" fill="#35281e">
+  <g id="wing">
+    <path d="M20 23C17 5 8 3 4 9c-5 8 6 14 16 14ZM17 20C9 13 9 11 9 11c2 2 5 4 8 9Z" fill-rule="evenodd"/>
+    <path d="M15 24C7 22 2 28 6 32c4 4 8-2 9-8Z"/>
+    <path d="M22 11Q21 5 17 4" fill="none" stroke="#35281e" stroke-width="1.8" stroke-linecap="round"/>
+  </g>
+  <use href="#wing" transform="translate(44) scale(-1 1)"/>
+  <circle cx="22" cy="13" r="3.2"/>
+  <path d="M17.5 26q.6-8.4 4.5-8.4t4.5 8.4ZM17.3 28h9.4l-.2 4h-9zM18 34h8l-4 6Z"/>
+</svg>

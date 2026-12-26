@@ -93,8 +93,8 @@ async function handle(req,env){
   if(!shared&&!who)fail('請先登入 ChatGPT',401)
   if(!path.startsWith('/api/')&&Object.hasOwn(ASSETS,path)&&['GET','HEAD'].includes(method)){
     const [type,text]=ASSETS[path]
-    const data=type==='image/png'?Uint8Array.from(atob(text),c=>c.charCodeAt(0)):text
-    return new Response(method==='HEAD'?null:data,{headers:{...headers,'Content-Type':type}})
+    const data=['image/png','image/webp','font/woff2'].includes(type)?Uint8Array.from(atob(text),c=>c.charCodeAt(0)):text
+    return new Response(method==='HEAD'?null:data,{headers:{...headers,'Content-Type':type,...(/\.(webp|woff2)$/.test(path)?{'Cache-Control':'public, max-age=86400'}:{})}})
   }
   const identity=who?await digest(enc.encode(who)):null
   const owner=shared||identity,guest=identity!==owner
