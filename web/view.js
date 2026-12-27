@@ -1,4 +1,4 @@
-import {renderLight} from './motion.js'
+import {sceneReady,observeRows} from './motion.js'
 import {shelfLinks} from './album.js'
 import {esc as e,fmt,money,options,selected,choiceKey,images,totals,descendants} from './core.js'
 import {s,$,modal,btn as b,icon,opt,catLabel,category,photo,picks,show} from './ui.js'
@@ -6,7 +6,7 @@ const groupName=g=>g?'B':'A'
 const getChoice=(p,g=s.group)=>selected(p,g)
 // Expansion belongs to this tab. Reopening PriceBee starts at the top level.
 const expanded=new Set()
-const emptyArt='<img class="art" src="/assets/bee.svg?v=10" alt="">'
+const emptyArt='<img class="art" src="/assets/bee.svg?v=11" alt="">'
 
 function categoryTree(){
   const children=new Map(),counts=new Map()
@@ -294,6 +294,7 @@ export function drawRows(){
   document.body.classList.toggle('searching',!!s.query)
   const indexTitle=$('.titles h2')
   if(mode!=='compare')indexTitle.textContent=s.query?'搜尋結果':category()?.name||catLabel(s.cat)
+  observeRows()
   $('#qty').textContent=(mode==='compare'?picks():rows).length+' 件'
 }
 export function drawBar(){
@@ -319,7 +320,7 @@ function toolbar(mode,density,sort,heading){
   const views=[['grid','卡片'],['list','清單'],['compare','比較']]
   const back=!comparing&&parent?b('shelf',parent==='root'?'全部商品':category(parent)?.name||'上一層','back','ancestor',parent==='root'?'all':parent):''
   return `<div class="toolbar">
-    <div class="titles">${back}<h2>${e(heading)}</h2><small id="qty"></small><span class="silk" aria-hidden="true"></span></div>
+    <div class="titles">${back}<h2>${e(heading)}</h2><small id="qty"></small></div>
     <div class="switches">
     ${comparing?`<label class="inline" ${picks().length<2?'hidden':''}><input type="checkbox" id="hide" ${s.hide?'checked':''}>隱藏相同<span>規格</span></label>`:`
       <label class="setting" title="商品排序">${icon('sort')}<select id="sort" aria-label="商品排序">${sorts.map(([k,n])=>opt(k,s.guest&&k==='manual'?'預設排序':n,sort)).join('')}</select></label>
@@ -336,7 +337,7 @@ function toolbar(mode,density,sort,heading){
 }
 function mast(comparing){
   return `<header class="mast">
-    <button class="brand" data-act="home" aria-label="PriceBee 首頁"><img src="/assets/bee.svg?v=10" alt="">PriceBee</button>
+    <button class="brand" data-act="home" aria-label="PriceBee 首頁"><img src="/assets/bee.svg?v=11" alt="">PriceBee</button>
     <div class="chaptersNav">
       ${b('home','商品總覽','',s.cat==='all'&&!comparing?'here':'')}
       ${b('menu','商品分類','menu','openMenu','','商品分類')}
@@ -370,12 +371,12 @@ export function render(){
     <div class="work">${side()}
       <section class="catalog" aria-label="${e(heading)}">${toolbar(mode,density,sort,heading)}
       <div id="rows"></div>
-      <footer class="end">${b('top','回到頂端','', 'ghost')}<span><img src="/assets/bee.svg?v=10" alt="">PriceBee</span></footer></section>
+      <footer class="end">${b('top','回到頂端','', 'ghost')}<span><img src="/assets/bee.svg?v=11" alt="">PriceBee</span></footer></section>
     </div>
     <div id="bar"></div></main>`
   drawRows();drawBar();s.updateStatus()
   syncFolderButton()
-  renderLight()
+  sceneReady()
   $('aside nav').scrollTop=scroll
   const active=$('.shelves .here')
   if(active)active.parentNode.scrollLeft=active.offsetLeft-active.parentNode.offsetLeft-28

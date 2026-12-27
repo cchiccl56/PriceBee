@@ -1,5 +1,5 @@
 import {installLightbox} from './lightbox.js'
-import {installMotion} from './motion.js'
+import {installMotion,navigate} from './motion.js'
 import {registerGestures} from './album.js'
 import {esc as e,selected,choiceKey,rememberChoice,addOffer,exchange} from './core.js'
 import {s,$,btn as b,byId,api,modal,toast,show,zoom,turn,saveFile,category} from './ui.js'
@@ -88,7 +88,7 @@ function apply(data){
   render()
 }
 function login(msg=''){
-  $('#app').innerHTML=`<div class="login"><div class="brand"><img src="/assets/bee.svg?v=10" alt="">PriceBee</div>
+  $('#app').innerHTML=`<div class="login"><div class="brand"><img src="/assets/bee.svg?v=11" alt="">PriceBee</div>
     <h2>登入私人資料庫</h2><form id="login"><input type="password" autocomplete="current-password" required placeholder="私人密碼"><p class="warn">${e(msg)}</p><button class="primary">登入</button></form></div>`
   $('#login').onsubmit=async event=>{
     event.preventDefault()
@@ -281,7 +281,7 @@ $('#toast').addEventListener('touchend',ev=>{
 document.addEventListener('click',ev=>{
   const el=ev.target.closest('[data-act]')
   if(!el||el.disabled)return
-  act(el.dataset.act,el.dataset.id||'').catch(report)
+  navigate(el.dataset.act,()=>act(el.dataset.act,el.dataset.id||'')).catch(report)
 })
 modal.addEventListener('cancel',ev=>{
   if(s.editing&&s.formChanged&&!confirm('放棄尚未儲存的編輯？'))ev.preventDefault()

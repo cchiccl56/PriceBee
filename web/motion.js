@@ -1,96 +1,98 @@
-// Everything here follows native input and scrolling. No synthetic scroll or
-// transition timers for navigation; the new controls work on the first frame.
-const reduced=matchMedia('(prefers-reduced-motion: reduce)')
-const ease='cubic-bezier(.19,.8,.16,1)'
-const $=selector=>document.querySelector(selector)
-const view=el=>el&&el.bottom>0&&el.top<innerHeight
-const motion=(el,frames,duration,delay=0)=>el?.animate(frames,{duration,easing:ease,delay,fill:'backwards'})
-// Decorative light study. It occupies only the free space in the toolbar.
-// Reuse a single canvas between renders and stop the frame loop at rest.
-let canvas,observer,started=0,frame=0,previous=0,phase=0,aim=0,shift=0
-function drawLight(now){
-  frame=0
-  if(!canvas?.isConnected||document.hidden)return
-  const t=reduced.matches?1:Math.min(1,(now-started)/3400)
-  if(t<1)frame=requestAnimationFrame(drawLight)
-  if(now-previous<23&&t<1)return
-  previous=now
-  const {width:w,height:h,bottom}=canvas.getBoundingClientRect()
-  if(!w||!h||bottom<0)return
-  const ctx=canvas.getContext('2d')
-  if(!ctx)return
-  const dpr=Math.min(2,devicePixelRatio)
-  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
-    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)
+// The application updates synchronously. Only visual layers travel; scroll
+// positions, native inputs, focus and drop zones always use the final layout.
+const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+const $=q=>document.querySelector(q)
+const all=q=>Array.from(document.querySelectorAll(q))
+const ease='cubic-bezier(.2,.78,.15,1)'
+const glide='cubic-bezier(.37,0,.11,1)'
+const view=r=>r&&r.bottom>0&&r.top<innerHeight&&r.left<innerWidth&&r.right>0
+const allowed=()=>!reduce.matches&&!!Element.prototype.animate
+const active=new Set()
+function motion(el,frames,duration,delay=0,easing=ease,temporary=false){
+  if(!el)return
+  const a=el.animate(frames,{duration,delay,easing,fill:el.closest('.overture')?'both':'backwards'})
+  active.add(a)
+  const done=()=>{active.delete(a);if(temporary)el.remove()}
+  a.finished.then(done,done)
+  return a
+}
+function stop(){
+  for(const a of active)a.cancel()
+  active.clear()
+  for(const layer of all('.transit:not(.flightPhoto),.overture'))layer.remove()
+}
+let first=true
+function opening(){
+  const intro=$('.overture')
+  const to=$('.mast .brand')
+  if(!intro||!to||!allowed()||scrollY>8||performance.now()>3400){intro?.remove();return}
+  const logo=intro.querySelector('.signature'),glass=intro.querySelector('.prism')
+  const a=logo.getBoundingClientRect(),b=to.getBoundingClientRect()
+  const dx=b.x+b.width/2-innerWidth/2,dy=b.y+b.height/2-innerHeight/2
+  const delay=Math.max(0,730-performance.now())
+  motion(glass,[{scale:1,opacity:1},{opacity:1,offset:.45},{scale:2.65,opacity:0}],790,delay,glide)
+  motion(intro.querySelector('.wash'),[{opacity:1},{opacity:0}],530,delay+140,'ease-in-out')
+  motion(logo,[{translate:'0 0',scale:1},{translate:dx+'px '+dy+'px',scale:b.width/a.width}],730,delay+42,glide)
+  motion(logo,[{opacity:1},{opacity:0}],130,delay+665)
+  motion(to,[{opacity:0},{opacity:1}],205,delay+605)
+  motion(intro,[{opacity:1},{opacity:1}],820,delay,'linear',true)
+  motion($('.titles'),[{opacity:0,transform:'translateY(20px)',filter:'blur(7px)'},{opacity:1,transform:'none',filter:'none'}],550,delay+220)
+  const visible=all('article .visual,.proof,table .pic').filter(n=>view(n.getBoundingClientRect()))
+  visible.forEach((tile,i)=>{
+    const time=delay+255+Math.min(i,7)*44
+    motion(tile.querySelector('img'),[{opacity:0,clipPath:'inset(24% 11% 32% round 38px)'},{opacity:1,clipPath:'inset(0% 0% 0% round 0px)'}],755,time)
+    motion(tile.querySelector('img'),[{scale:1.29,translate:'0 12%'},{scale:1,translate:'0 0'}],1000,time)
+    for(const node of tile.parentElement.querySelectorAll('.identity,.price,.choice,.specs,.quickNote,.itemTools'))
+      motion(node,[{opacity:0},{opacity:1}],490,time+95)
+  })
+}
+let raf=0,watch
+const tiles=new Set()
+function tick(){
+  raf=0
+  const mast=$('.mast')
+  if(!mast)return
+  const small=scrollY>36
+  mast.classList.toggle('compactNav',small)
+  if(!allowed())return
+  const height=innerHeight
+  const state=[]
+  for(const tile of tiles){
+    if(!tile.isConnected){tiles.delete(tile);continue}
+    const r=tile.getBoundingClientRect()
+    const progress=(height-r.top)/(height+r.height)
+    const edge=Math.min(1,Math.max(0,(height-r.top)/Math.min(.35*height,.85*r.height)))
+    state.push([tile,progress,1-edge])
   }
-  ctx.setTransform(dpr,0,0,dpr,0,0)
-  ctx.clearRect(0,0,w,h)
-  shift+=(aim-shift)*.095
-  const wave=phase+shift+1.9*(1-Math.pow(1-t,4))
-  const night=document.body.classList.contains('dark')
-  const color=ctx.createLinearGradient(0,0,w,0)
-  for(const [stop,tone] of [[0,'#68b8ff'],[.19,'#24bfff'],[.41,night?'#8caeff':'#124aff'],[.58,'#8550fb'],[.75,'#db87fa'],[.91,'#20afff'],[1,'#66bdff']])color.addColorStop(stop,tone)
-  const {sin,cos,PI}=Math
-  const strands=h<24?16:54,steps=Math.ceil(w/5)
-  ctx.lineWidth=h<24?.55:.85
-  ctx.strokeStyle=color
-  for(let i=0;i<=strands;i++){
-    const v=i/strands-.5
-    ctx.globalAlpha=(.15+Math.abs(v)**3*2.5+.13*Math.cos(11*v+wave)**6)*(night?1.45:1)
-    ctx.beginPath()
-    for(let j=0;j<=steps;j++){
-      const u=j/steps,theta=u*PI*2
-      const twist=theta*1.65+wave+v*.85
-      const center=.5+.175*sin(theta*1.17+wave*.8)+.052*cos(theta*2.15-wave)
-      const x=w*u+h*v*.56*cos(twist)
-      const y=h*(center+v*.52*sin(twist)*(.8+.2*cos(theta)))
-      ctx.lineTo(x,y)
+  for(const [tile,p,d] of state){
+    const lift=Math.max(-1,Math.min(1,(p-.5)*2))
+    const img=tile.querySelector('img')
+    // As the card crosses the viewport the photograph floats inside it.
+    if(img){
+      img.style.translate='0 '+(lift*5+d*d*10).toFixed(2)+'%'
+      img.style.scale=String(1.025-.065*lift*lift-d*d*.09)
     }
-    ctx.stroke()
-  }
-  if(t<.55){
-    ctx.globalCompositeOperation='source-atop'
-    const p=(t/.55*1.6-.3)*w
-    const light=ctx.createLinearGradient(p-w*.23,0,p+w*.23,0)
-    light.addColorStop(0,'transparent');light.addColorStop(.5,'white');light.addColorStop(1,'transparent')
-    ctx.fillStyle=light;ctx.globalAlpha=.78;ctx.fillRect(0,0,w,h)
-    ctx.globalCompositeOperation='source-over'
+    tile.style.setProperty('--rise',(d*d).toFixed(3))
   }
 }
-function wake(){
-  if(!frame)frame=requestAnimationFrame(drawLight)
+function requestTick(){if(!raf)raf=requestAnimationFrame(tick)}
+export function observeRows(){
+  tiles.clear()
+  watch?.disconnect()
+  if(!allowed()||!window.IntersectionObserver)return
+  watch??=new IntersectionObserver(entries=>{
+    for(const item of entries){
+      if(item.isIntersecting)tiles.add(item.target)
+      else tiles.delete(item.target)
+    }
+    requestTick()
+  },{rootMargin:'80px'})
+  for(const el of all('#rows.grid .visual,.contactSheet .proof'))watch.observe(el)
+  requestTick()
 }
-export function renderLight(){
-  const slot=$('.silk')
-  if(!slot)return
-  if(!canvas){
-    canvas=document.createElement('canvas')
-    if(!reduced.matches&&Element.prototype.animate){
-      motion($('.brand img'),[{scale:.68,rotate:'-21deg',filter:'blur(4px)'},{scale:1,rotate:'0deg',filter:'none'}],600)
-      motion($('.titles h2'),[{opacity:.15,translate:'0 .25em'},{opacity:1,translate:'none'}],440)
-      const photos=document.querySelectorAll('#rows article .visual .pic img')
-      Array.from(photos).slice(0,8).forEach((img,i)=>{
-        if(!view(img.getBoundingClientRect()))return
-        motion(img,[{opacity:0,scale:.87,translate:'0 8%',filter:'blur(6px)'},{opacity:1,scale:1,translate:'none',filter:'none'}],620,45*i)
-      })
-    }
-    if(window.ResizeObserver){
-      observer=new ResizeObserver(wake)
-      observer.observe(canvas)
-    }
-    document.addEventListener('visibilitychange',wake)
-    reduced.addEventListener?.('change',wake)
-    document.addEventListener('pointermove',e=>{
-      if(reduced.matches||e.pointerType!=='mouse'||e.clientY>210||!canvas.isConnected)return
-      aim=2*e.clientX/innerWidth-1
-      if(!frame)started=performance.now()-2150
-      wake()
-    },{passive:true})
-  }
-  slot.append(canvas)
-  phase=phase+.62
-  started=performance.now()
-  wake()
+export function sceneReady(){
+  if(first){first=false;opening()}
+  requestTick()
 }
 function selection(image,from){
   if(!image?.naturalWidth||!view(from))return
@@ -115,36 +117,127 @@ function selection(image,from){
   a.finished.then(()=>copy.remove(),()=>copy.remove())
   motion($('#bar .picked'),[{scale:1},{scale:1.06},{scale:1}],310,320)
 }
-function snapshot(){
+
+// Paint a temporary photograph from decoded pixels without fetching the
+// owner's images twice. Capture the visible object-fit area, not its padding.
+export function photoFrame(img,source=img){
+  if(!img||!source?.naturalWidth||!source.naturalHeight)return
+  const r=img.getBoundingClientRect(),s=getComputedStyle(img)
+  const w=r.width-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)
+  const h=r.height-parseFloat(s.paddingTop)-parseFloat(s.paddingBottom)
+  const ratio=Math.min(w/source.naturalWidth,h/source.naturalHeight)
+  const width=source.naturalWidth*ratio,height=source.naturalHeight*ratio
+  if(!(width>0&&height>0)||!view(r))return
+  const x=r.left+r.width/2,y=r.top+r.height/2
+  const pane=img.closest('.scroll,dialog section')
+  if(pane){
+    const clip=pane.getBoundingClientRect()
+    if(x<clip.x||x>clip.right||y<clip.y||y>clip.bottom)return
+  }
+  return {x,y,width,height}
+}
+export function printPhoto(img,box,host=document.body){
+  if(!box||!img?.naturalWidth)return
+  const layer=document.createElement('canvas'),ctx=layer.getContext('2d')
+  if(!ctx)return
+  const k=Math.min(1,1450/Math.max(img.naturalWidth,img.naturalHeight))
+  layer.width=Math.max(1,Math.round(img.naturalWidth*k))
+  layer.height=Math.max(1,Math.round(img.naturalHeight*k))
+  try{ctx.drawImage(img,0,0,layer.width,layer.height)}catch{return}
+  layer.className='transit'
+  layer.setAttribute('aria-hidden','true')
+  Object.assign(layer.style,{left:box.x-box.width/2+'px',top:box.y-box.height/2+'px',width:box.width+'px',height:box.height+'px'})
+  host.append(layer)
+  return layer
+}
+export const delta=(from,to)=>'translate('+ (from.x-to.x)+'px,'+(from.y-to.y)+'px) scale('+from.width/to.width+')'
+function photos(previous){
   const map=new Map()
-  for(const el of document.querySelectorAll('#rows article[data-p],.contactSheet button[data-id],table .pic')){
-    const rect=el.getBoundingClientRect()
-    if(view(rect))map.set(el.dataset.p||el.dataset.id,rect)
+  for(const img of all('#rows .pic img,.proof img')){
+    const id=img.closest('[data-id]').dataset.id
+    const frame=photoFrame(img,previous?.get(id)?.img||img)
+    if(frame||(previous&&view(img.getBoundingClientRect())))map.set(id,{img,frame})
   }
   return map
 }
-function rearrange(before){
-  let count=0
-  for(const el of document.querySelectorAll('article[data-p],.contactSheet button[data-id],table .pic')){
-    const rect=el.getBoundingClientRect()
-    if(!view(rect))continue
-    const old=before.get(el.dataset.p||el.dataset.id)
-    if(old){
-      const x=old.x+old.width/2-rect.x-rect.width/2
-      const y=old.y+old.height/2-rect.y-rect.height/2
-      if(Math.abs(x)+Math.abs(y)>4)
-        motion(el,[{translate:x+'px '+y+'px',scale:Math.max(.72,Math.min(1.15,old.width/rect.width)),opacity:.6},{translate:'none',scale:1,opacity:1}],500)
+const controls=['.views .on','.groups .on','.shelves .here','.chaptersNav .here']
+const routes=['home','shelf','favourites','cat','compareNow','mode','group','returnToItems','removePick','pair','menu','clearPicks','theme']
+export function navigate(act,invoke){
+  if(!allowed()||!routes.includes(act)||$('dialog[open]'))return invoke()
+  const before=photos(),rows=$('#rows')
+  const indicators=controls.map(q=>$(q)?.getBoundingClientRect())
+  stop()
+  const result=invoke()
+  if(rows===$('#rows'))return result
+  const after=photos(before)
+  const backwards=['returnToItems','home'].includes(act)
+  const side=backwards?-1:1
+  const distance=Math.min(innerWidth*.12,135)
+  const travel=act==='mode'||act==='compareNow'||act==='returnToItems'||act==='menu'||act==='pair'
+  const start=act==='compareNow'||act==='returnToItems'||$('.comparing')?85:0
+  for(const [id,{img,frame}] of before){
+    const dest=after.get(id)
+    if(dest?.frame&&dest.img.src===img.src){
+      const diff=Math.abs(frame.x-dest.frame.x)+Math.abs(frame.y-dest.frame.y)+Math.abs(frame.width-dest.frame.width)
+      if(diff<3)continue
+      const layer=printPhoto(img,dest.frame)
+      if(!layer)continue
+      motion(layer,[{transform:delta(frame,dest.frame),opacity:1},{opacity:1,offset:.991},{transform:'none',opacity:0}],600,start,glide,true)
+      motion(dest.img,[{opacity:0},{opacity:0,offset:.991},{opacity:1}],600,start,glide)
     }else{
-      motion(el,[{opacity:0,translate:'0 25px',scale:.965},{opacity:1,translate:'none',scale:1}],460,Math.min(count++,8)*32)
+      const layer=printPhoto(img,frame)
+      motion(layer,[{opacity:1},{opacity:0,translate:(-side*distance)+'px -12px',scale:.84}],185,0,'ease-out',true)
     }
   }
-  motion($('.titles h2'),[{opacity:0,translate:'0 .24em'},{opacity:1,translate:'none'}],350)
+  let n=0
+  for(const [id,{img}] of after){
+    if(before.has(id)&&before.get(id).img.src===img.src)continue
+    const delay=95+Math.min(6,n++)*34
+    motion(img,[{opacity:0,transform:'translate('+side*distance+'px,28px) scale(.78)'},{opacity:1,transform:'none'}],605,delay)
+  }
+  // Keep button and input hit areas stationary, even during rapid taps.
+  for(const el of all('#rows article,.contactSheet button,#rows table,.empty,.pickTitle')){
+    if(!view(el.getBoundingClientRect()))continue
+    motion(el,[{opacity:0},{opacity:1}],395,travel?178:105)
+    for(const label of el.querySelectorAll('.identity>small,.specs,.comparePrice td,.section th')){
+      if(view(label.getBoundingClientRect()))motion(label,[{opacity:0,translate:'0 18px'},{opacity:1,translate:'none'}],380,travel?230:110)
+    }
+  }
+  motion($('.titles h2'),[{opacity:0,translate:'0 40%',filter:'blur(7px)'},{opacity:1,translate:'none',filter:'none'}],430)
+  controls.forEach((q,i)=>{
+    const el=$(q),old=indicators[i],r=el?.getBoundingClientRect()
+    if(!r||!old?.width||Math.abs(r.y-old.y)>24||!r.width)return
+    const offset=old.x-r.x+(old.width-r.width)/2
+    if(Math.abs(offset)>1&&i>1){
+      const ink=document.createElement('i')
+      ink.className='movingTab'
+      el.append(ink)
+      motion(ink,[{translate:offset+'px 0',opacity:1},{translate:'0 0',opacity:0}],480,0,ease,true)
+    }
+  })
+  return result
 }
 export function installMotion(){
   if(!Element.prototype.animate)return
-  const actions=new Set(['menu','home','shelf','favourites','cat','compareNow','mode','group','returnToItems','removePick','pair'])
+  document.addEventListener('scroll',()=>{
+    if($('.overture'))stop()
+    requestTick()
+  },{passive:true})
+  window.addEventListener('resize',()=>{stop(); requestTick()},{passive:true})
+  reduce.addEventListener?.('change',()=>{
+    stop()
+    for(const el of all('#rows .visual,.proof')){
+      el.style.removeProperty('--rise')
+      const img=el.querySelector('img')
+      if(img){img.style.removeProperty('scale');img.style.removeProperty('translate')}
+    }
+    observeRows()
+  })
+  for(const event of ['pointerdown','wheel','keydown','touchstart'])document.addEventListener(event,()=>{
+    if(active.size||$('.overture'))stop()
+  },{capture:true,passive:true})
   document.addEventListener('click',e=>{
-    if(reduced.matches||e.target.closest('dialog'))return
+    if(reduce.matches||e.target.closest('dialog'))return
     const trigger=e.target.closest('[data-act]')
     const act=trigger?.dataset.act
     if(act==='branch'){
@@ -160,10 +253,6 @@ export function installMotion(){
           motion(item.querySelector('.nav span'),[{opacity:0,translate:'-6px 0'},{opacity:1,translate:'none'}],275,n*16)
         }
       })
-    }
-    if(actions.has(act)){
-      const before=snapshot(),rows=$('#rows')
-      requestAnimationFrame(()=>{if(rows!==$('#rows'))rearrange(before)})
     }
     if(e.isTrusted&&e.target.matches('article [data-pick]:checked')){
       const source=e.target.closest('article').querySelector('.pic img')
