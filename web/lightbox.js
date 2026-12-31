@@ -92,7 +92,7 @@ export function installLightbox(){
     rise(dialog.querySelector('.detailText>small'),165)
     rise(dialog.querySelector('.detailText>.row'),200)
     rise(dialog.querySelector('.detailPrice'),240)
-    rise(dialog.querySelector('.detailText>.choice'),260)
+    rise(dialog.querySelector('.detailText>.choice,.quotePanel'),245)
     rise(dialog.querySelector('.detailData'),285)
   }
   function veil(){

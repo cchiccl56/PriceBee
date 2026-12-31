@@ -1,4 +1,6 @@
-import {sceneReady,observeRows} from './motion.js'
+import {destination,seriesOnly} from './variants.js'
+import {projectSwitch} from './projects.js'
+import {sceneReady,observeRows,quoteMotion,favoriteMotion} from './motion.js'
 import {shelfLinks} from './album.js'
 import {esc as e,fmt,money,options,selected,choiceKey,images,totals,descendants} from './core.js'
 import {s,$,modal,btn as b,icon,opt,catLabel,category,photo,picks,show} from './ui.js'
@@ -54,7 +56,7 @@ export function toggleBranch(id){
 }
 function side(){
   const nav=(id,ic,n)=>`<button data-act="cat" data-id="${id}" class="nav ${id===s.cat?'active':''}">${icon(ic)}<span>${e(catLabel(id))}</span><small>${n}</small></button>`
-  return `<div class="scrim" data-act="dismiss"></div><aside id="folders"><div class="drawerHead">商品資料庫${b('dismiss','','close','ghost mobile','','關閉導覽')}</div>
+  return `<div class="scrim" data-act="dismiss"></div><aside id="folders"><div class="drawerHead">${e(s.doc.name)}${b('dismiss','','close','ghost mobile','','關閉導覽')}</div>
     <nav aria-label="商品分類">${nav('all','box',s.doc.products.length)}${nav('@favorites','star',s.doc.products.filter(p=>p.favorite).length)}${nav('root','inbox',s.doc.products.filter(p=>p.cat==='root').length)}
     <div class="sideTitle" data-top title="${s.guest?'瀏覽分類':'拖曳資料夾到這裡即可移回最上層'}"><span>商品分類</span>${s.guest?'':b('manage','','settings','ghost','','管理分類')+b('newcat','','plus','ghost','','新增分類')}</div>
     <div id="categoryTree">${categoryTree()}</div></nav>
@@ -65,7 +67,7 @@ function side(){
 export function visible(){
   const ids=descendants(s.doc,s.cat)
   const rows=s.doc.products.filter(p=>(s.cat==='@favorites'?p.favorite:s.cat==='all'||ids.includes(p.cat)) &&
-    [p.name,p.model,p.brand,p.note].join(' ').toLowerCase().includes(s.query.trim().toLowerCase()))
+    [p.name,p.model,p.brand,p.note,...p.variants.flatMap(v=>[v.name,v.model])].join(' ').toLowerCase().includes(s.query.trim().toLowerCase()))
   const {sort}=s.doc.prefs
   return sort==='name'||sort==='brand'?rows.sort((a,b)=>(a[sort]||'').localeCompare(b[sort]||'','zh-TW')):rows
 }
@@ -74,7 +76,8 @@ function quoteText(a){
 }
 function selector(p,g=s.group){
   const list=options(p), a=selected(p,g,list), key=choiceKey(a)
-  const text=`<span title="${e(quoteText(a))}">${e(quoteText(a))}</span>`
+  const caption=a?quoteText(a):'選擇規格與通路 · '+list.length
+  const text=`<span title="${e(caption)}">${e(caption)}</span>`
   return list.length===1?`<div class="choice">${text}</div>`:
     `<div class="choice picker">${text}${icon('down')}<select aria-label="規格與通路" data-select="${p.id}" data-group="${g}">${opt('','請選擇規格與通路',key)}${list.map(a=>opt(a.i+':'+a.j,a.label,key)).join('')}</select></div>`
 }
@@ -94,6 +97,44 @@ function amount(o){
   if(o?.price==null)return '價格未知'
   const currency=o.currency==='TWD'?'NT$':(o.currency||'幣別未知')+' '
   return currency+o.price.toLocaleString('zh-TW',{maximumFractionDigits:12})
+}
+// Direct to the selected offer. With no selection, show every destination
+// instead of silently linking a different size or changing the user's quote.
+function linksFor(p,a){
+  const rows=new Map()
+  for(const q of a?[a]:options(p)){
+    const url=destination(p,q)
+    if(!url||rows.has(url))continue
+    try{
+      const u=new URL(url)
+      if(!['http:','https:'].includes(u.protocol)||u.username||u.password)continue
+      rows.set(url,{url,series:seriesOnly(p,url),host:u.host.replace(/^www\./,''),label:q.label})
+    }catch{}
+  }
+  return [...rows.values()]
+}
+function storeAnchor(row,text){
+  return `<a class="storeLink" href="${e(row.url)}" target="_blank" rel="noopener noreferrer" title="${e(row.url)}" aria-label="開啟${row.series?'系列':'商品'}頁 · ${e(row.host)}（新分頁）">${icon('link')}<span>${e(text)}</span></a>`
+}
+function linkChoices(rows){
+  return `<div class="linkChoices">${rows.map(r=>storeAnchor(r,r.label+' · '+r.host)).join('')}</div>`
+}
+export function productLinks(p){
+  show('選擇商品頁',`<h3>${e(p.name)}</h3>`+linkChoices(linksFor(p)),b('close','完成','','primary'))
+}
+function sourceLink(p,a,detail=false){
+  const rows=linksFor(p,a)
+  if(!rows.length)return ''
+  if(rows.length===1){
+    const label=rows[0].series?'系列頁':'商品頁'
+    if(!detail)return storeAnchor(rows[0],label)
+    return `<span class="directStore">${storeAnchor(rows[0],'開啟'+label)}${b('copySource','','copy','ghost','','複製商品網址')}</span>`
+  }
+  if(detail)return `<details class="moreLinks"><summary>${icon('link')}商品頁 · ${rows.length} 款</summary>${linkChoices(rows)}</details>`
+  return b('links','商品頁','link','storeLink',p.id,'選擇規格的商品頁')
+}
+function costLine(p,a,detail=false){
+  return cardPrice(p,a,s.guest||detail)+sourceLink(p,a,detail)
 }
 function cardPrice(p,a,readOnly=s.guest){
   if(!a){
@@ -122,11 +163,32 @@ export function toggleFavorite(p){
     el.outerHTML=star(p)
   }
   if(s.cat==='@favorites'&&s.doc.prefs.mode!=='compare')drawRows()
+  favoriteMotion(p.id,!!p.favorite)
 }
 function detailMedia(p){
   const photos=photosOf(p)
+  const allShown=p.variants.length>1&&!getChoice(p)&&!p.images.length&&p.variants.every(v=>v.images.length<=1)
   return `<button class="pic heroPic" data-act="zoom" data-id="${p.id}" aria-label="放大照片">${photo(photos[0])}</button>
-    ${photos.length>1?`<div class="film">${photos.map((img,i)=>`<button class="${i===0?'on':''}" data-act="detailPhoto" data-id="${i}" aria-label="第 ${i+1} 張照片">${photo(img)}</button>`).join('')}</div>`:''}`
+    ${photos.length>1&&!allShown?`<div class="film">${photos.map((img,i)=>`<button class="${i===0?'on':''}" data-act="detailPhoto" data-id="${i}" aria-label="第 ${i+1} 張照片">${photo(img)}</button>`).join('')}</div>`:''}`
+}
+// Keep a native picker for keyboard and assistive input. In the product sheet
+// prices and finishes are also visible side by side with the artwork.
+function detailChoices(p){
+  const list=options(p)
+  if(list.length===1)return selector(p)
+  const current=choiceKey(getChoice(p))
+  return `<div class="quotePanel">
+    <div class="quoteHeading"><strong>規格與通路 · ${list.length}</strong>
+      <button data-act="chooseQuote" data-id="" class="ghost clearQuote" ${current?'':'disabled'}>清除選擇</button></div>
+    <div class="quoteRows">${list.map(q=>{
+      const key=choiceKey(q),name=q.i?q.v.name:q.o?.merchant||p.model||'商品本身'
+      const image=q.v.images[0]||p.images[0]
+      return `<button class="quoteOption" data-act="chooseQuote" data-id="${key}" aria-pressed="${current===key}">
+        ${image?.file?photo(image):''}<span>${e(name)}${q.i&&q.o?.merchant?`<small>${e(q.o.merchant)}</small>`:q.o?.price_note?`<small>${e(q.o.price_note)}</small>`:''}</span><strong>${e(amount(q.o))}</strong>
+      </button>`
+    }).join('')}</div>
+    ${selector(p).replace('<select ','<select tabindex="-1" aria-hidden="true" ')}
+  </div>`
 }
 function detailData(p,a){
   const o=a?.o
@@ -141,7 +203,7 @@ export function productDetail(p){
   show(catLabel(p.cat),`<div class="details" data-item="${p.id}"><div class="detailGallery">${detailMedia(p)}</div>
     <div class="detailText"><small>${e(p.brand||p.model)}</small>
     <div class="row"><h2>${e(p.name)}</h2>${star(p)}</div>
-    <div class="detailPrice">${cardPrice(p,a,true)}</div>${selector(p)}
+    <div class="detailPrice">${costLine(p,a,true)}</div>${detailChoices(p)}
     <div class="detailData">${detailData(p,a)}</div></div></div>`,
     (s.guest?'':b('edit','編輯商品','edit','ghost',p.id))+
     `<label class="compareToggle"><input type="checkbox" data-pick="${p.id}" ${chosen?'checked':''}>加入 ${groupName(s.group)} 組比較</label>`+
@@ -153,23 +215,24 @@ export function productDetail(p){
 function card(p){
   const a=getChoice(p), chosen=Object.hasOwn(s.groups[s.group],p.id)
   const imgs=photosOf(p)
+  const count=p.variants.length>1?p.variants.length+' 款':imgs.length>1?imgs.length+' 張':''
   const brand=[p.brand,s.guest?category(p.cat)?.name||p.model:catLabel(p.cat)].filter(Boolean).join('   /   ')||catLabel(p.cat)
   return `<article data-p="${p.id}" class="${chosen?'chosen':''}">
     <div class="visual">
       <button class="pic" data-act="details" data-id="${p.id}" aria-label="查看${e(p.name)}">${photo(imgs[0])}</button>
       <label class="addCompare"><input type="checkbox" aria-label="勾選 ${e(p.name)}" title="加入${groupName(s.group)}組比較" data-pick="${p.id}" ${chosen?'checked':''}>
         ${icon(chosen?'check':'plus')}<span>${chosen?'已選':'比較'}</span></label>
-      ${star(p)}<small ${imgs.length>1?'':'hidden'}>${imgs.length} 張</small>
+      ${star(p)}<small ${count?'':'hidden'}>${count}</small>
     </div>
     <div class="identity"><small title="${e(brand)}">${e(brand)}</small>
     ${b('details',p.name,'','name',p.id,'查看商品 · '+p.name)}</div>
-    ${cardPrice(p,a)}${selector(p)}
+    <div class="costLine">${costLine(p,a)}</div>${selector(p)}
     <div class="specs">${cardSpecs(p,a)}</div>
     ${s.guest?'':`<label class="quickNote">${icon('note')}<textarea data-quick="note" rows="1" aria-label="個人備註" placeholder="備註">${e(p.note)}</textarea></label>
     <div class="itemTools">${b('moveItem','','relocate','ghost',p.id,'移動分類 · '+catLabel(p.cat))}${b('edit','','edit','ghost',p.id,'編輯商品')} </div>`}
   </article>`
 }
-const tr=(title,cells,raw=false)=>`<tr><th>${e(title)}</th>${cells.map(x=>`<td>${raw?x:e(fmt(x))}</td>`).join('')}</tr>`
+const tr=(title,cells,raw=false)=>`<tr><th>${e(title)}</th>${cells.map(x=>`<td>${raw?x:x==null?'<span class="unreported" aria-label="未提供">—</span>':e(fmt(x))}</td>`).join('')}</tr>`
 function comparisonValues(rows){
   const choices=rows.map(p=>getChoice(p)), specsList=rows.map((p,i)=>specs(p,choices[i]))
   const keys=[...new Set(specsList.flatMap(o=>Object.keys(o)))]
@@ -183,6 +246,7 @@ function comparisonValues(rows){
     return values.some(Boolean)?tr(n,values):''
   }).join('')
   return `<tr class="comparePrice"><th>商品價格</th>${choices.map(a=>`<td>${a?e(amount(a.o)):'待選擇報價'}</td>`).join('')}</tr>
+  ${rows.some((p,i)=>linksFor(p,choices[i]).length)?tr('商品連結',rows.map((p,i)=>sourceLink(p,choices[i])||'—'),true):''}
   ${fees}${section('商品規格')}${tr('品牌',rows.map(p=>p.brand))}${tr('型號',rows.map((p,i)=>choices[i]?.v.model||p.model))}
   ${keys.map(k=>{
     const vals=specsList.map(o=>Object.hasOwn(o,k)?o[k]:null)
@@ -190,6 +254,33 @@ function comparisonValues(rows){
     return tr(k,vals)
   }).join('')}
   ${analysis?section('評價與分析')+analysis:''}${s.guest?'':tr('個人備註',rows.map(p=>p.note))}`
+}
+function titleButton(p){
+  return `<button type="button" class="name" data-act="details" data-id="${p.id}" title="${e(p.name)}"><span>${e(p.name)}</span><strong class="pinnedPrice">${e(shortPrice(p))}</strong></button>`
+}
+function shortPrice(p){
+  const choice=getChoice(p)
+  return choice?amount(choice.o):'待選規格'
+}
+function pinPrices(){
+  const pane=$('#rows .scroll')
+  if(!pane)return
+  const head=pane.querySelector('thead tr')
+  const update=()=>{
+    const price=pane.querySelector('tr.comparePrice')
+    const cutoff=price.offsetTop-head.offsetHeight+price.offsetHeight
+    pane.classList.toggle('keepPrice',pane.scrollTop>cutoff)
+  }
+  pane.addEventListener('scroll',update,{passive:true})
+  update()
+}
+export function showDifferences(){
+  const body=$('#rows table tbody')
+  if(!body)return
+  const box=body.closest('.scroll')
+  const position=[box.scrollLeft,box.scrollTop]
+  body.innerHTML=comparisonValues(picks())
+  box.scrollTo(...position)
 }
 function comparison(rows){
   if(rows.length<2){
@@ -207,7 +298,7 @@ function comparison(rows){
       }).join('')}</div>
     </div>`
   }
-  return `<div class="scroll" tabindex="0"><table aria-label="商品比較"><colgroup><col class="labels"><col span="${rows.length}"></colgroup><thead>${tr('商品',rows.map(p=>`<div class="compareName">${star(p)}${b('details',p.name,'','name',p.id)}${b('removePick','','close','ghost',p.id,'從比較移除')}</div>`),true)}
+  return `<div class="scroll" tabindex="0"><table aria-label="商品比較"><colgroup><col class="labels"><col span="${rows.length}"></colgroup><thead>${tr('商品',rows.map(p=>`<div class="compareName">${star(p)}${titleButton(p)}${b('removePick','','close','ghost',p.id,'從比較移除')}</div>`),true)}
   ${tr('照片',rows.map(p=>`<button class="pic" aria-label="查看${e(p.name)}照片" data-act="details" data-id="${p.id}">${photo(photosOf(p)[0])}</button>`),true)}
   ${tr('規格／通路',rows.map(p=>selector(p)),true)}</thead>
   <tbody>${comparisonValues(rows)}</tbody></table></div>`
@@ -226,34 +317,38 @@ export function summary(){
     ${picks(g).map(p=>{
       const o=getChoice(p,g)?.o
       return `<div class="block summaryItem"><div class="row">${photo(getChoice(p,g)?.v.images[0]||images(p)[0])}${star(p)}<b>${e(p.name)}</b>${b('removePick','','close','ghost',g+'|'+p.id,'取消勾選')}</div>${selector(p,g)}
-        <div class="fees">${feeRows(o)}</div></div>`
+        <div class="fees">${sourceLink(p,getChoice(p,g),true)}${feeRows(o)}</div></div>`
     }).join('')}</div>`).join('')}</div>`,b('close','完成','','primary'),true)
 }
 // Keep the active select and its scrolling ancestors mounted during a quote change.
-export function refreshChoice(p,g){
+export function refreshChoice(p,g,change=false){
+  const end=change?quoteMotion(p.id,g):null
   const a=getChoice(p,g)
   const count=$(`[data-act="group"][data-id="${g}"] span`)
   count.textContent=groupName(g)+' 組 '+picks(g).length
   for(const el of document.querySelectorAll(`[data-select="${p.id}"][data-group="${g}"]`)){
     const label=el.parentElement.querySelector('span')
-    label.title=label.textContent=quoteText(a)
+    label.title=label.textContent=a?quoteText(a):'選擇規格與通路 · '+options(p).length
   }
   const details=$(`#modal[open] .details[data-item="${p.id}"]`)
-  if(details){
+  if(details&&change){
     const item=details.querySelector('[data-select]')
     if(item)item.value=choiceKey(a)
-    details.querySelector('.detailPrice').innerHTML=cardPrice(p,a,true)
+    for(const row of details.querySelectorAll('.quoteOption'))row.setAttribute('aria-pressed',row.dataset.id===choiceKey(a))
+    const reset=details.querySelector('.clearQuote')
+    if(reset)reset.disabled=!a
+    details.querySelector('.detailPrice').innerHTML=costLine(p,a,true)
     details.querySelector('.detailData').innerHTML=detailData(p,a)
     details.querySelector('.detailGallery').innerHTML=detailMedia(p)
-    $('#modal footer [data-pick]').checked=Object.hasOwn(s.groups[g],p.id)
   }
+  if(details)$('#modal footer [data-pick]').checked=Object.hasOwn(s.groups[g],p.id)
   const entry=$(`#modal[open] .summaryItem [data-group="${g}"][data-select="${p.id}"]`)
   if(entry){
     entry.closest('.block').querySelector('.row').firstElementChild.outerHTML=photo(a?.v.images[0]||images(p)[0])
-    entry.closest('.block').querySelector('.fees').innerHTML=feeRows(a?.o)
+    entry.closest('.block').querySelector('.fees').innerHTML=sourceLink(p,a,true)+feeRows(a?.o)
     $(`#modal [data-total="${g}"]`).innerHTML=groupSummary(g)
   }
-  if(g!==s.group)return
+  if(g!==s.group){end?.();return}
   const select=$(`#rows [data-select="${p.id}"]`)
   if(select)select.value=choiceKey(a)
   const article=$(`#rows article[data-p="${p.id}"]`)
@@ -263,22 +358,54 @@ export function refreshChoice(p,g){
     article.querySelector('[data-pick]').checked=chosen
     article.querySelector('.addCompare .ic').outerHTML=icon(chosen?'check':'plus')
     article.querySelector('.addCompare span').textContent=chosen?'已選':'比較'
-    article.querySelector('[data-price]').outerHTML=cardPrice(p,a)
+    if(change)article.querySelector('.costLine').innerHTML=costLine(p,a)
     article.querySelector('.specs').innerHTML=cardSpecs(p,a)
     const badge=article.querySelector('.visual small'),n=photosOf(p).length
-    badge.hidden=n<2
-    badge.textContent=n+' 張'
+    badge.hidden=n<2&&p.variants.length<2
+    badge.textContent=p.variants.length>1?p.variants.length+' 款':n+' 張'
   }
   const pic=$(`#rows .pic[data-id="${p.id}"]`)
-  if(pic)pic.innerHTML=photo(photosOf(p)[0])
+  if(pic&&change)pic.innerHTML=photo(photosOf(p)[0])
   const values=$('#rows table tbody')
   if(values){
     const items=picks()
     if(items.length<2||values.closest('table').querySelectorAll('.compareName').length!==items.length)render()
-    else values.innerHTML=comparisonValues(items)
+    else{
+      values.innerHTML=comparisonValues(items)
+      const pinned=$(`#rows .compareName [data-id="${p.id}"] .pinnedPrice`)
+      if(pinned)pinned.textContent=shortPrice(p)
+    }
   }
   if($('#rows .selectFrom'))render()
   else drawBar()
+  end?.()
+}
+export function paintFavoritePicks(){
+  const group=s.groups[s.group]
+  let animationIndex=0
+  for(const card of document.querySelectorAll('article[data-p]')){
+    const picked=Object.hasOwn(group,card.dataset.p)
+    if(card.classList.contains('chosen')===picked)continue
+    card.classList.toggle('chosen',picked)
+    card.querySelector('[data-pick]').checked=picked
+    const control=card.querySelector('.addCompare')
+    control.querySelector('.ic').outerHTML=icon(picked?'check':'plus')
+    control.querySelector('span').textContent=picked?'已選':'比較'
+    control.style.setProperty('--delay',Math.min(6,animationIndex++)*24+'ms')
+    control.classList.toggle('pulse',picked)
+  }
+  $(`[data-act="group"][data-id="${s.group}"] span`).textContent=groupName(s.group)+' 組 '+picks().length
+  drawBar()
+}
+function syncFavorites(){
+  const control=$('[data-act=pickFavorites]')
+  if(!control)return
+  const items=visible(),n=items.filter(p=>Object.hasOwn(s.groups[s.group],p.id)).length
+  control.hidden=!items.length
+  const all=n>0&&n===items.length
+  control.setAttribute('aria-checked',all?'true':n?'mixed':'false')
+  control.innerHTML='<i>'+icon(all?'check':n?'minus':'check')+'</i><span>'+(all?'取消全選':s.query?'全選結果':'全選最愛')+'</span>'
+  control.title=(all?'取消勾選':'勾選')+'目前 '+items.length+' 件最愛 · '+groupName(s.group)+' 組'
 }
 export function drawRows(){
   const {density,mode}=s.doc.prefs, rows=visible()
@@ -291,13 +418,16 @@ export function drawRows(){
      ${s.query?b('clearSearch','清除搜尋'):`<p>把商品網址交給 ChatGPT 整理，再貼上 JSON。<br>一次匯入多件商品，並排比較規格與價格。</p>
      <div class="actions">${b('import','匯入商品','upload','primary')}${b('copy','複製 GPT 指令','copy')}</div>
      ${b('add','或手動新增一件','','ghost muted')}`}</div>`
+  if(mode==='compare')pinPrices()
   document.body.classList.toggle('searching',!!s.query)
   const indexTitle=$('.titles h2')
   if(mode!=='compare')indexTitle.textContent=s.query?'搜尋結果':category()?.name||catLabel(s.cat)
+  syncFavorites()
   observeRows()
   $('#qty').textContent=(mode==='compare'?picks():rows).length+' 件'
 }
 export function drawBar(){
+  syncFavorites()
   const items=picks(),n=items.length, comparing=s.doc.prefs.mode==='compare'
   $('#bar').hidden=!n
   const photos=items.slice(0,3).map(p=>photo(photosOf(p)[0])).join('')
@@ -330,14 +460,14 @@ function toolbar(mode,density,sort,heading){
     ${comparing?'':b('libraryOptions','','settings','ghost libraryOptionsBtn','','商品工具')}
     </div>
     <div class="indexLine">
-      ${comparing?'':`<div class="shelves">${s.cat==='@favorites'?'':b('shelf','全部','',s.cat==='all'?'here':'','all')+shelfLinks()}</div>`}
+      ${comparing?'':`<div class="shelves">${s.cat==='@favorites'?'<button type="button" data-act="pickFavorites" role="checkbox" class="pickFavorites"></button>':b('shelf','全部','',s.cat==='all'?'here':'','all')+shelfLinks()}</div>`}
       <div class="groups">${[0,1].map(g=>b('group',groupName(g)+' 組 '+picks(g).length,'',s.group===g?'on':'',g,'切換到 '+groupName(g)+' 組')).join('')}${b('summary','加總','sum','ghost totalBtn','','A／B 組合加總')}</div>
     </div>
   </div>`
 }
 function mast(comparing){
   return `<header class="mast">
-    <button class="brand" data-act="home" aria-label="PriceBee 首頁"><img src="/assets/bee.svg?v=11" alt="">PriceBee</button>
+    <div class="brandLockup"><button class="brand" data-act="home" aria-label="PriceBee 首頁"><img src="/assets/bee.svg?v=11" alt=""><span>PriceBee</span></button>${projectSwitch()}</div>
     <div class="chaptersNav">
       ${b('home','商品總覽','',s.cat==='all'&&!comparing?'here':'')}
       ${b('menu','商品分類','menu','openMenu','','商品分類')}
@@ -366,6 +496,7 @@ export function render(){
   document.body.classList.toggle('collapsed',!!collapsed)
   document.body.classList.toggle('comparing',mode==='compare')
   document.body.classList.toggle('searching',!!s.query)
+  document.title=s.doc.name+' · PriceBee'
   const heading=mode==='compare'?'商品比較':category()?.name||catLabel(s.cat)
   $('#app').innerHTML=`<main>${mast(mode==='compare')}
     <div class="work">${side()}

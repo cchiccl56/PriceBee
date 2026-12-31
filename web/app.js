@@ -1,9 +1,11 @@
+import {initializeProjects,library,groupsFor,projectAction} from './projects.js'
+import {upgradeLibrary} from './variants.js'
 import {installLightbox} from './lightbox.js'
 import {installMotion,navigate} from './motion.js'
 import {registerGestures} from './album.js'
-import {esc as e,selected,choiceKey,rememberChoice,addOffer,exchange} from './core.js'
+import {esc as e,selected,choiceKey,rememberChoice,addOffer} from './core.js'
 import {s,$,btn as b,byId,api,modal,toast,show,zoom,turn,saveFile,category} from './ui.js'
-import {render,syncFolderButton,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice,toggleFavorite,refreshPrice,libraryOptions,productDetail,visible} from './view.js'
+import {render,syncFolderButton,drawRows,drawBar,photosOf,summary,toggleBranch,refreshChoice,toggleFavorite,refreshPrice,libraryOptions,productDetail,productLinks,paintFavoritePicks,showDifferences,visible} from './view.js'
 import {editorAction,editorInput,addPhotos,manage} from './editor.js'
 import {exchangeAction,readJson,fileChanged,preload} from './exchange.js'
 
@@ -13,7 +15,7 @@ let generation=0,saving=false,timer,undo,failed='',conflict=false,offline=false,
 const draftKey='PriceBee-draft-v1'
 const report=err=>toast(err.message||'操作失敗，請重試')
 function stash(){
-  try{sessionStorage.setItem(draftKey,JSON.stringify({rev:s.rev,doc:s.doc}))}
+  try{sessionStorage.setItem(draftKey,JSON.stringify({rev:s.rev,doc:library()}))}
   catch{failed='草稿過大，請勿關閉分頁'}
 }
 function updateStatus(){
@@ -28,7 +30,7 @@ async function flush(){
   saving=true;failed='';updateStatus()
   const gen=generation
   try{
-    const result=await api('state',{rev:s.rev,doc:s.doc},'PUT')
+    const result=await api('state',{rev:s.rev,doc:library()},'PUT')
     s.rev=result.rev;offline=false
     if(gen===generation){
       s.dirty=false;sessionStorage.removeItem(draftKey)
@@ -42,7 +44,7 @@ async function flush(){
   }
 }
 // Guests retain only their own comparison choices in this tab, never a copy of the catalog.
-const visitorKey='PriceBee-viewer-v1'
+const visitorKey=id=>'PriceBee-viewer-v1'+(id==='main'?'':':'+id)
 function saveViewer(){
   const starred=[],choices=[]
   for(const p of s.doc.products){
@@ -52,19 +54,20 @@ function saveViewer(){
       if(a&&(a.o||a.v).preferredFor)choices.push([p.id,g,choiceKey(a)])
     }
   }
-  try{sessionStorage.setItem(visitorKey,JSON.stringify({rev:s.rev,starred,choices,groups:s.groups,group:s.group,prefs:s.doc.prefs}))}catch{}
+  try{sessionStorage.setItem(visitorKey(s.doc.id),JSON.stringify({rev:s.rev,starred,choices,groups:s.groups,group:s.group,prefs:s.doc.prefs}))}catch{}
 }
-function restoreViewer(data){
+function restoreViewer(doc,rev){
+  const id=doc.id||'main',groups=groupsFor(id)
   let saved
-  try{saved=JSON.parse(sessionStorage.getItem(visitorKey))}catch{}
+  try{saved=JSON.parse(sessionStorage.getItem(visitorKey(id)))}catch{}
   if(!saved)return
-  const all=new Map(data.doc.products.map(p=>[p.id,p]))
+  const all=new Map(doc.products.map(p=>[p.id,p]))
   for(const id of saved.starred||[])if(all.has(id))all.get(id).favorite=true
-  for(const g of [0,1])for(const id of Object.keys(saved.groups?.[g]||{}))if(all.has(id))s.groups[g][id]=true
-  if(saved.rev===data.rev)for(const [id,g,key] of saved.choices||[])if(all.has(id))rememberChoice(all.get(id),g,key)
+  for(const g of [0,1])for(const id of Object.keys(saved.groups?.[g]||{}))if(all.has(id))groups[g][id]=true
+  if(saved.rev===rev)for(const [id,g,key] of saved.choices||[])if(all.has(id))rememberChoice(all.get(id),g,key)
   for(const [key,values] of Object.entries({mode:['grid','list','compare'],theme:['dark','light'],sort:['manual','brand','name'],density:['small','normal','large']}))
-    if(values.includes(saved.prefs?.[key]))data.doc.prefs[key]=saved.prefs[key]
-  data.doc.prefs.activeGroup=saved.group===1?'B':'A'
+    if(values.includes(saved.prefs?.[key]))doc.prefs[key]=saved.prefs[key]
+  doc.prefs.activeGroup=saved.group===1?'B':'A'
 }
 function changed(){
   if(s.guest)return saveViewer()
@@ -77,13 +80,14 @@ function commit(deleting=false){
   if(deleting){undo.gen=generation;toast((deleting===true?'已刪除':deleting)+'，10 秒內可復原',true)}
 }
 function beforeDelete(){
-  undo={doc:structuredClone(s.doc),cat:s.cat,until:Date.now()+10000}
+  undo={doc:structuredClone(library()),project:s.doc.id,groups:structuredClone(s.groups),cat:s.cat,until:Date.now()+10000}
 }
 Object.assign(s,{render,changed,commit,beforeDelete,updateStatus})
 function apply(data){
   undo=null
-  Object.assign(s,data)
-  s.doc.prefs={mode:'grid',theme:'light',density:'normal',sort:'manual',...s.doc.prefs}
+  const {doc,...metadata}=data
+  Object.assign(s,metadata)
+  initializeProjects(upgradeLibrary(doc))
   if(!['all','root','@favorites'].includes(s.cat)&&!category())s.cat='all'
   render()
 }
@@ -100,14 +104,18 @@ async function boot(){
   try{
     const data=await api('state')
     let draft
-    if(data.guest)restoreViewer(data)
+    if(data.guest){
+      upgradeLibrary(data.doc)
+      for(const book of [data.doc,...data.doc.projects])restoreViewer(book,data.rev)
+      let theme
+      try{theme=sessionStorage.getItem('PriceBee-visitor-theme')}catch{}
+      if(['dark','light'].includes(theme))for(const book of [data.doc,...data.doc.projects])book.prefs.theme=theme
+    }
     else try{draft=JSON.parse(sessionStorage.getItem(draftKey))}catch{}
     if(draft){
       s.dirty=true;conflict=draft.rev!==data.rev
       data.doc=draft.doc;data.rev=draft.rev
     }
-    s.group=data.doc.prefs.activeGroup==='B'?1:0
-    if(!s.guest&&data.doc.prefs.mode==='compare'&&!Object.keys(s.groups[s.group]).length)data.doc.prefs.mode='grid'
     apply(data);initialized=true
     if(draft&&!conflict)changed()
     if(conflict)statusDialog()
@@ -137,8 +145,6 @@ async function poll(){
       else if(!modal.open&&!$('#zoom').open&&!document.activeElement.matches('input,textarea,select')){
         const fresh=await api('state')
         if(!s.dragging&&!s.dirty&&!modal.open&&!saving&&s.rev===version&&fresh.rev>version){
-          const ids=new Set(fresh.doc.products.map(p=>p.id))
-          for(const group of s.groups)for(const id of Object.keys(group))if(!ids.has(id))delete group[id]
           apply(fresh);toast('已同步其他裝置的修改')
         }
       }
@@ -157,6 +163,11 @@ function statusDialog(){
   else toast(s.remote?'使用私人伺服器，每 8 秒檢查更新':'資料保存在這台電腦，尚未連接雲端')
 }
 let lastView={mode:'grid',scroll:0}
+s.resetView=()=>{
+  lastView={mode:'grid',scroll:0}
+  undo=null
+  if($('#toast [data-act=undo]'))$('#toast').hidden=true
+}
 function actCategory(id){
   s.cat=id;s.query='';document.body.classList.remove('open')
   if(s.doc.prefs.mode==='compare'){s.doc.prefs.mode=lastView.mode;commit()}else render()
@@ -169,8 +180,30 @@ function enterMode(id){
   window.scrollTo(0,0)
 }
 async function act(act,id){
-  if(s.guest&&!['pair','home','compareNow','favourites','shelf','top','dismiss','browseItem','favorite','details','detailPhoto','branch','menu','cat','theme','clearSearch','returnToItems','mode','group','summary','removePick','zoom','prev','next','unzoom','close','reload','libraryOptions','clearPicks'].includes(act))return
+  if(s.guest&&!['chooseQuote','project','projects','pickFavorites','links','pair','home','compareNow','favourites','shelf','top','dismiss','browseItem','favorite','details','detailPhoto','branch','menu','cat','theme','clearSearch','returnToItems','mode','group','summary','removePick','zoom','prev','next','unzoom','close','reload','libraryOptions','clearPicks'].includes(act))return
   switch(act){
+    case 'project':case 'projects':case 'newProject':case 'renameProject':case 'saveProject':case 'deleteProject':
+    case 'mergeModels':case 'mergeConfirmed':case 'moveToProject':case 'transfer':
+      return projectAction(act,id)
+    case 'pickFavorites':{
+      if(s.cat!=='@favorites')return
+      const items=visible(), group=s.groups[s.group]
+      const clear=items.every(p=>Object.hasOwn(group,p.id))
+      for(const p of items){
+        if(clear)delete group[p.id]
+        else group[p.id]=true
+      }
+      if(s.guest)saveViewer()
+      return paintFavoritePicks()
+    }
+    case 'chooseQuote':{
+      const select=$('#modal .quotePanel [data-select]')
+      if(!select||select.value===id)return
+      select.value=id
+      select.dispatchEvent(new Event('change',{bubbles:true}))
+      return
+    }
+    case 'links':return productLinks(byId(id))
     case 'pair':{
       const group=s.groups[s.group]
       if(Object.hasOwn(group,id))delete group[id]
@@ -224,12 +257,17 @@ async function act(act,id){
       }
       return
     case 'cat':return actCategory(id)
-    case 'theme':s.doc.prefs.theme=s.doc.prefs.theme==='dark'?'light':'dark';return commit()
+    case 'theme':{
+      const theme=s.doc.prefs.theme==='dark'?'light':'dark'
+      for(const book of s.projects)book.prefs.theme=theme
+      if(s.guest)try{sessionStorage.setItem('PriceBee-visitor-theme',theme)}catch{}
+      return commit()
+    }
     case 'clearSearch':s.query='';return render()
     case 'returnToItems':
       s.doc.prefs.mode=lastView.mode;commit();window.scrollTo(0,lastView.scroll);return
     case 'mode':return enterMode(id)
-    case 'group':s.group=+id;if(s.guest)saveViewer();return render()
+    case 'group':s.group=+id;s.doc.prefs.activeGroup=s.group?'B':'A';if(s.guest)saveViewer();return render()
     case 'summary':return summary()
     case 'removePick':{
       const [g,key]=id.includes('|')?id.split('|'):[s.group,id]
@@ -237,7 +275,10 @@ async function act(act,id){
     }
     case 'undo':
       if(undo&&undo.until>Date.now()&&undo.gen===generation){
-        s.doc=undo.doc;s.cat=undo.cat;commit()
+        const item=undo
+        initializeProjects(item.doc,item.project)
+        s.groups[0]=item.groups[0];s.groups[1]=item.groups[1]
+        s.cat=item.cat;commit()
         if(modal.open)manage()
         toast('已復原')
       }else toast('內容已變更或超過復原時間')
@@ -253,7 +294,7 @@ async function act(act,id){
     case 'logout':if(s.dirty)throw Error('請先儲存草稿');await api('logout',{});location.reload();return
     case 'status':return statusDialog()
     case 'retry':modal.close();return flush()
-    case 'draft':return saveFile(exchange(s.doc,s.doc.products,true),'PriceBee-草稿')
+    case 'draft':return saveFile({pricebee:1,doc:library()},'PriceBee-全部專案草稿')
     case 'discard':
       if(confirm('確定捨棄本頁未儲存的變更？')){sessionStorage.removeItem(draftKey);s.dirty=false;location.reload()}return
     case 'force':{
@@ -281,7 +322,19 @@ $('#toast').addEventListener('touchend',ev=>{
 document.addEventListener('click',ev=>{
   const el=ev.target.closest('[data-act]')
   if(!el||el.disabled)return
+  if(el.dataset.act==='copySource'){
+    const url=el.closest('.directStore').querySelector('a').href
+    try{
+      navigator.clipboard.writeText(url).then(()=>toast('已複製商品網址'),()=>window.prompt('複製商品網址',url))
+    }catch{window.prompt('複製商品網址',url)}
+    return
+  }
   navigate(el.dataset.act,()=>act(el.dataset.act,el.dataset.id||'')).catch(report)
+})
+modal.addEventListener('click',ev=>{
+  if(ev.target!==modal||!modal.classList.contains('projectMenu'))return
+  const r=modal.getBoundingClientRect()
+  if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)modal.close()
 })
 modal.addEventListener('cancel',ev=>{
   if(s.editing&&s.formChanged&&!confirm('放棄尚未儲存的編輯？'))ev.preventDefault()
@@ -330,11 +383,11 @@ document.addEventListener('change',ev=>{
     // A quote preference is independent of explicit membership in a comparison.
     s.doc.prefs.activeGroup=s.group?'B':'A'
     changed()
-    refreshChoice(p,group)
+    refreshChoice(p,group,true)
   }
   const preference=el.dataset.config||el.id
   if(['density','sort'].includes(preference)){s.doc.prefs[preference]=el.value;commit()}
-  if(el.id==='hide'){s.hide=el.checked;drawRows()}
+  if(el.id==='hide'){s.hide=el.checked;showDifferences()}
   if(el.dataset.quick==='price'){
     if(!el.validity.valid)toast('價格須為非負數，已還原上次有效值')
     const p=byId(el.closest('article').dataset.p)

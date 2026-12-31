@@ -79,7 +79,7 @@ function itemOf(raw,local=false,variant=false){
       }
       return img
     })}
-  if(variant)return p
+  if(variant){if(x.source_url)p.source_url=urlOf(x.source_url);return p}
   const a=record(x.analysis??{}),analysis={consumer_reviews:str(a.consumer_reviews),
     source_urls:list(a.source_urls).map(u=>urlOf(u,true))}
   for(const k of ['pros','cons','warnings'])analysis[k]=list(a[k]).map(v=>str(v,true))
@@ -105,7 +105,7 @@ function fieldsOf(x){
     return {name,show:f.show===true}
   })
 }
-function docOf(x){
+function projectOf(x){
   record(x)
   ok([x.products,x.categories,x.fields].every(Array.isArray),'缺少商品或分類資料')
   const tree=new Map(),names=new Set()
@@ -130,4 +130,25 @@ function docOf(x){
   if(['A','B'].includes(src.activeGroup))prefs.activeGroup=src.activeGroup
   return {categories,products,prefs,fields:fieldsOf(x.fields)}
 }
-const refsOf=doc=>new Set(doc.products.flatMap(p=>[p,...p.variants].flatMap(v=>v.images.map(i=>i.file).filter(Boolean))))
+const shelvesOf=doc=>[doc,...(doc.projects||[])]
+function docOf(x){
+  const main=projectOf(x)
+  if(x.projects===undefined)return main
+  const ids=new Set(['main']),names=new Set()
+  function title(raw){
+    const name=str(raw,true,'專案名稱'),key=name.replace(/\s+/g,' ').toLowerCase()
+    ok(name.length<=80&&!names.has(key),'專案名稱太長或重複')
+    names.add(key)
+    return name
+  }
+  ok(Array.isArray(x.projects),'專案清單格式錯誤')
+  main.name=title(x.name)
+  main.projects=x.projects.map(row=>{
+    const key=id(record(row).id)
+    ok(!ids.has(key)&&!Object.hasOwn(row,'projects'),'專案識別碼重複或層級錯誤')
+    ids.add(key)
+    return {...projectOf(row),id:key,name:title(row.name)}
+  })
+  return main
+}
+const refsOf=doc=>new Set(shelvesOf(doc).flatMap(s=>s.products).flatMap(p=>[p,...p.variants].flatMap(v=>v.images.map(i=>i.file).filter(Boolean))))

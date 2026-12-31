@@ -1,5 +1,7 @@
 import {esc as e,path} from './core.js'
 const icons={
+ minus:'M4 12h16',
+ link:'M10 14a5 5 0 0 0 7.1 0l3-3A5 5 0 0 0 13 4l-1.8 1.8M14 10a5 5 0 0 0-7.1 0l-3 3A5 5 0 0 0 11 20l1.8-1.8',
  folderPlus:'M3 6a2 2 0 0 1 2-2h5l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v7m-3.5-3.5h7',
  panel:'M3 5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM9 4v16',
  sort:'M3 6h11M3 12h8M3 18h5m10-13v14m-4-4 4 4 4-4',

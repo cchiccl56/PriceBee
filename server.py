@@ -139,10 +139,10 @@ def create_app(directory, origin="", password=""):
         db.execute("INSERT OR REPLACE INTO photos VALUES (?,?,?,?,unixepoch())", (g.owner, key, mime, data))
         return key
 
-    def save(db, rev, doc):
+    def save(db, rev, doc, restoring=False):
         refs = files(doc)
         previous, old = current(db)
-        if previous != rev:
+        if previous != rev or (not restoring and "projects" in old and "projects" not in doc):
             abort(409)
         existing = dict(db.execute("SELECT digest,touched FROM photos WHERE owner=?", (g.owner,)))
         check(refs <= existing.keys(), "部分圖片已失效，請重新上傳")
@@ -246,8 +246,10 @@ def create_app(directory, origin="", password=""):
                     if apply:
                         put_image(db, data, mime)
                 if apply:
-                    return save(db, int(request.form["rev"]), doc)
-                return dict(count=len(doc["products"]), categories=len(doc["categories"]), photos=len(refs))
+                    return save(db, int(request.form["rev"]), doc, restoring=True)
+                books = [doc, *doc.get("projects", [])]
+                return dict(projects=len(books), count=sum(len(b["products"]) for b in books),
+                            categories=sum(len(b["categories"]) for b in books), photos=len(refs))
         except HTTPException:
             raise
         except Exception:

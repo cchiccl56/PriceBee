@@ -53,6 +53,7 @@ export function movePicker(action,id){
   picker={id,folder,items,current:!folder&&current==='root'?'@unfiled':current,
     options:s.doc.categories.filter(c=>!omit.has(c.id))}
   show('移動「'+name+'」',`<div class="folderBrowser">
+    ${!folder&&s.projects.length>1?`<div class="projectTarget">${icon('stack')}<span>${e(s.doc.name)}</span>${b('moveToProject','其他專案','relocate','ghost',batch?'':id)}</div>`:''}
     <div class="folderPath"></div>
     <div class="folderControls"><label class="folderSearch">${icon('search')}<input id="findFolder" type="search" placeholder="搜尋資料夾" aria-label="搜尋所有資料夾"></label>
       ${b('makeFolder','新增資料夾','folderPlus','ghost')}</div>

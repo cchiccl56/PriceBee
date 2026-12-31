@@ -26,7 +26,7 @@ export function edit(id){
 function section(v,i){
   const k=`${i}.`
   return `<div class="row" id="variant-${i}"><h3>${i?'款式 '+i:'共用資料'}</h3>${i?b('delVar','移除款式','trash','danger',i):''}</div>
-  ${i?`<div class="duo">${bind(k+'name','款式名稱 *',v.name)}${bind(k+'model','款式型號',v.model)}</div>`:''}
+  ${i?`<div class="duo">${bind(k+'name','款式名稱 *',v.name)}${bind(k+'model','款式型號',v.model)}</div>${bind(k+'source_url','款式商品網址',v.source_url)}`:''}
   <h4>照片 · 第一張為封面</h4>
   <div class="photos">${v.images.map((img,j)=>`<div class="thumb"><button class="pic" data-act="viewPic" data-id="${i}:${j}">${photo(img)}</button>
    ${bind(k+'images.'+j+'.alt','說明',img.alt)}${link(img.url)}
@@ -53,7 +53,7 @@ function drawEditor(){
   const a=draft.analysis
   show(orig?'編輯商品':'新增商品',`<div id="editor" class="form">
   <div class="jump">${[['basics','基本資料'],['variant-0','照片'],['spec-0','規格'],['offer-0','報價'],['variants','款式'],['analysis','分析']].map(([key,n])=>b('jump',n,'','ghost',key)).join('')}</div>
-  <h3 id="basics">基本資料</h3>
+  <h3 id="basics">基本資料</h3><small class="contextLabel">${icon('stack')}${e(s.doc.name)}</small>
   ${bind('0.name','商品名稱 *',draft.name)}
   <div class="duo">${bind('0.brand','品牌',draft.brand)}${bind('0.model','型號',draft.model)}</div>
   <label>商品分類<select data-bind="0.cat">${cats(draft.cat)}</select></label>
@@ -101,7 +101,12 @@ async function saveEditor(){
     if(!['manual','id'].includes(k)&&JSON.stringify(p[k])!==JSON.stringify(orig?.[k])&&!p.manual.includes(k))p.manual.push(k)
   }
   if(orig)Object.assign(orig,p)
-  else s.doc.products.unshift(p)
+  else{
+    s.doc.products.unshift(p)
+    s.query=''
+    if(s.doc.prefs.mode==='compare')s.doc.prefs.mode='grid'
+    if(s.cat!=='all'&&s.cat!=='@favorites'&&!descendants(s.doc,s.cat).includes(p.cat))s.cat=p.cat
+  }
   s.editing=false;modal.close();s.commit()
 }
 export async function editorInput(el){
@@ -127,7 +132,9 @@ export async function addPhotos(el){
   }finally{uploads--;if(parts().includes(v)&&modal.open&&$('#editor'))drawEditor()}
 }
 export function batch(){
-  show('批次操作',`<p>目前組合已勾選 ${picks().length} 件商品。</p>`,
+  show('批次操作',`<p>${e(s.doc.name)} · 已勾選 ${picks().length} 件商品</p>
+    <div class="folderActions">${picks().length>1?b('mergeModels','合併為同款規格','stack','ghost'):''}
+      ${s.projects.length>1?b('moveToProject','移動到其他專案','relocate','ghost'):''}</div>`,
     b('deleteBatch','批次刪除','','danger')+b('deselect','取消勾選')+b('moveBatch','移動分類','','primary'))
 }
 function deleteItems(rows){

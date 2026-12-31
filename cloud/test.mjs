@@ -5,6 +5,7 @@ import {createServer} from 'node:http'
 import {createHash} from 'node:crypto'
 import {archive,readZip} from './storage.js'
 import {selected,rememberChoice,choiceKey,exchange,merge,addOffer} from '../web/core.js'
+import {upgradeLibrary,combineModels,destination,seriesOnly} from '../web/variants.js'
 import worker from '../dist/server/index.js'
 import {dirname,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -164,6 +165,78 @@ assert.equal((await call('/api/photo/'+unlinked,'GET',undefined,'')).status,200)
 assert.equal((await call('/api/photo/'+file)).status,200)
 console.log('PASS shared catalogue, anonymous and signed-in visitors, private fields, write guards and current photo references')
 
+if(!guestPreview&&!process.argv.includes('--preview')){
+  const legacy={...structuredClone(catalog),products:[],categories:[{id:'home',name:'家具',parent:'root',fields:[]}]}
+  delete legacy.projects
+  delete legacy.name
+  const desks=['596.219.22','196.219.24'].map((model,i)=>({
+    ...structuredClone(testItem),id:'desk-'+i,model,name:'TROTTEN 書桌／工作桌'+(i?'｜灰色':''),brand:'IKEA',cat:'home',
+    favorite:i===1,variants:[],note:'私人'+i,images:[{file:i?unlinked:file}],
+    specs:{顏色:i?'灰色':'白色',寬度:{value:160,unit:'cm'}},
+    source_url:'https://www.ikea.com.tw/zh/products/office-workspace/office-desks-and-tables/trotten-spr-'+model.replaceAll('.','')+'?token=secret',
+    offers:[{currency:'TWD',merchant:'Store',price:100+i,url:'https://private.example/item'+i,preferredFor:i?'B':'A'}]
+  }))
+  legacy.products=[...desks,{...structuredClone(desks[0]),id:'electric',name:'TROTTEN 電動升降式工作桌'}]
+  const migrated=upgradeLibrary(structuredClone(legacy))
+  assert.equal(migrated.products.length,2)
+  assert.equal(migrated.name,'家具採購')
+  const family=migrated.products[0]
+  assert(family.favorite&&family.note.includes('私人1')&&family.note.includes('私人0'))
+  assert.equal(family.specs.寬度.value,160)
+  assert(!family.specs.顏色)
+  for(const i of [0,1]){
+    const v=selected(family,i)
+    assert.equal(v.v.model,desks[i].model)
+    assert.equal(v.o.price,100+i)
+    assert.equal(v.v.images[0].file,desks[i].images[0].file)
+    assert.equal(v.v.source_url,desks[i].source_url)
+    assert.equal(v.o.url,desks[i].offers[0].url)
+  }
+  assert.equal(legacy.products.length,3)
+  const fresh=structuredClone(desks[1])
+  fresh.offers[0].price=230
+  const updated=merge(family,fresh,false)
+  assert.equal(updated.name,family.name)
+  assert.equal(updated.variants.length,2)
+  assert.equal(selected(updated,1).o.price,230)
+  assert.equal(selected(updated,0).o.price,100)
+  assert.equal(updated.variants[0].source_url,desks[0].source_url)
+  const repeat=combineModels([family,{...desks[1],id:'different',model:'next',favorite:false}])
+  assert.equal(repeat.variants.length,3)
+  assert.equal(selected(repeat,1).v.model,desks[1].model)
+  assert.deepEqual(migrated,upgradeLibrary(structuredClone(migrated)))
+  const all={...catalog,projects:[{...migrated,id:'second-project',name:'其他採購'}]}
+  delete all.projects[0].projects
+  const stats=await (await call('/api/validate','POST',{doc:all})).json()
+  assert.equal(stats.projects,2)
+  assert.equal(stats.count,3)
+  assert.equal(stats.photos.length,2)
+  assert.equal((await call('/api/state','PUT',{doc:all,rev:6})).status,200)
+  const stored=(await state()).doc.projects[0]
+  assert.equal(selected(stored.products[0],1).v.source_url,desks[1].source_url)
+  assert.equal(stored.products[0].note,family.note)
+  const visit=(await state('')).doc.projects[0]
+  assert.equal(visit.name,'其他採購')
+  assert.equal(visit.products[0].variants[1].source_url,desks[1].source_url.split('?')[0])
+  assert.doesNotMatch(JSON.stringify(visit),/secret|token|私人|private\.example|"note"|"manual"|"favorite"|"preferredFor"/)
+  assert.equal((await call('/api/photo/'+file,'GET',undefined,'')).status,200)
+  assert.equal((await call('/api/state','PUT',{doc:legacy,rev:7})).status,409)
+  const invalid=structuredClone(all)
+  invalid.projects[0].products[0].cat='missing'
+  assert.equal((await call('/api/state','PUT',{doc:invalid,rev:7})).status,400)
+  for(const change of [{name:all.name},{id:'main'},{projects:[]}]){
+    const invalid=structuredClone(all)
+    Object.assign(invalid.projects[0],change)
+    assert.equal((await call('/api/validate','POST',{doc:invalid})).status,400)
+  }
+  const base={brand:'IKEA',name:'MULIG 吊衣桿',source_url:'https://www.ikea.com.tw/zh/products/chests-and-other-furniture/complementary-bedroom-furniture/mulig-art-80179433'}
+  const variant={model:'905.129.68'}
+  assert.match(destination(base,{v:variant}),/mulig-art-90512968$/)
+  assert.equal(destination(base,{v:variant,o:{url:'https://shop.example/offer'}}),'https://shop.example/offer')
+  const bundle={brand:'IKEA',name:'LASTARE／ALTARLIDEN 衣櫃組合｜白色'}
+  assert(seriesOnly(bundle,destination(bundle,{v:bundle})))
+  console.log('PASS SKU-safe migration, per-project photos, source privacy, validation and stale client protection')
+}
 if(guestPreview){
   const examples=['白橡木雙人床架','亞麻布面床架','胡桃木收納床架']
   const products=examples.map((name,i)=>({id:'bed-'+i,cat:'home',name,brand:['Mori','Haven','Tori'][i],

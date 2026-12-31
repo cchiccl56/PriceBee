@@ -125,7 +125,7 @@ async function restore(form){
     check(img.naturalWidth*img.naturalHeight<=25000000)
     if(apply)check((await request('photo',file)).file===key)
   }
-  if(apply)return request('state',{doc,rev:Number(form.get('rev'))},'PUT')
+  if(apply)return request('state',{doc,restore:true,rev:Number(form.get('rev'))},'PUT')
   return {...info,photos:info.photos.length}
 }
 export function cloudApi(path,body){

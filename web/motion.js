@@ -10,7 +10,7 @@ const allowed=()=>!reduce.matches&&!!Element.prototype.animate
 const active=new Set()
 function motion(el,frames,duration,delay=0,easing=ease,temporary=false){
   if(!el)return
-  const a=el.animate(frames,{duration,delay,easing,fill:el.closest('.overture')?'both':'backwards'})
+  const a=el.animate(frames,{duration,delay,easing,fill:'backwards'})
   active.add(a)
   const done=()=>{active.delete(a);if(temporary)el.remove()}
   a.finished.then(done,done)
@@ -19,32 +19,7 @@ function motion(el,frames,duration,delay=0,easing=ease,temporary=false){
 function stop(){
   for(const a of active)a.cancel()
   active.clear()
-  for(const layer of all('.transit:not(.flightPhoto),.overture'))layer.remove()
-}
-let first=true
-function opening(){
-  const intro=$('.overture')
-  const to=$('.mast .brand')
-  if(!intro||!to||!allowed()||scrollY>8||performance.now()>3400){intro?.remove();return}
-  const logo=intro.querySelector('.signature'),glass=intro.querySelector('.prism')
-  const a=logo.getBoundingClientRect(),b=to.getBoundingClientRect()
-  const dx=b.x+b.width/2-innerWidth/2,dy=b.y+b.height/2-innerHeight/2
-  const delay=Math.max(0,730-performance.now())
-  motion(glass,[{scale:1,opacity:1},{opacity:1,offset:.45},{scale:2.65,opacity:0}],790,delay,glide)
-  motion(intro.querySelector('.wash'),[{opacity:1},{opacity:0}],530,delay+140,'ease-in-out')
-  motion(logo,[{translate:'0 0',scale:1},{translate:dx+'px '+dy+'px',scale:b.width/a.width}],730,delay+42,glide)
-  motion(logo,[{opacity:1},{opacity:0}],130,delay+665)
-  motion(to,[{opacity:0},{opacity:1}],205,delay+605)
-  motion(intro,[{opacity:1},{opacity:1}],820,delay,'linear',true)
-  motion($('.titles'),[{opacity:0,transform:'translateY(20px)',filter:'blur(7px)'},{opacity:1,transform:'none',filter:'none'}],550,delay+220)
-  const visible=all('article .visual,.proof,table .pic').filter(n=>view(n.getBoundingClientRect()))
-  visible.forEach((tile,i)=>{
-    const time=delay+255+Math.min(i,7)*44
-    motion(tile.querySelector('img'),[{opacity:0,clipPath:'inset(24% 11% 32% round 38px)'},{opacity:1,clipPath:'inset(0% 0% 0% round 0px)'}],755,time)
-    motion(tile.querySelector('img'),[{scale:1.29,translate:'0 12%'},{scale:1,translate:'0 0'}],1000,time)
-    for(const node of tile.parentElement.querySelectorAll('.identity,.price,.choice,.specs,.quickNote,.itemTools'))
-      motion(node,[{opacity:0},{opacity:1}],490,time+95)
-  })
+  for(const layer of all('.transit:not(.flightPhoto)'))layer.remove()
 }
 let raf=0,watch
 const tiles=new Set()
@@ -91,7 +66,6 @@ export function observeRows(){
   requestTick()
 }
 export function sceneReady(){
-  if(first){first=false;opening()}
   requestTick()
 }
 function selection(image,from){
@@ -161,20 +135,45 @@ function photos(previous){
   return map
 }
 const controls=['.views .on','.groups .on','.shelves .here','.chaptersNav .here']
-const routes=['home','shelf','favourites','cat','compareNow','mode','group','returnToItems','removePick','pair','menu','clearPicks','theme']
+const routes=['project','saveProject','home','shelf','favourites','cat','compareNow','mode','group','returnToItems','removePick','pair','menu','clearPicks','theme']
 export function navigate(act,invoke){
-  if(!allowed()||!routes.includes(act)||$('dialog[open]'))return invoke()
+  if(!allowed()||!routes.includes(act)||($('dialog[open]')&&!['project','saveProject'].includes(act)))return invoke()
   const before=photos(),rows=$('#rows')
+  const previous=$('.projectTrigger')?.textContent
+  const tab=act==='group'?'.groups':act==='mode'?'.views':null
+  const tabStart=tab?$(tab+' .on')?.getBoundingClientRect():null
   const indicators=controls.map(q=>$(q)?.getBoundingClientRect())
   stop()
   const result=invoke()
   if(rows===$('#rows'))return result
+  if(act==='project'||act==='saveProject'){
+    if(previous!==$('.projectTrigger')?.textContent){
+      motion($('.projectTrigger span'),[{opacity:.2,translate:'0 -7px'},{opacity:1,translate:'0 0'}],275)
+      motion($('aside nav'),[{opacity:.38,translate:'-9px 0'},{opacity:1,translate:'none'}],335)
+      motion($('.indexLine'),[{opacity:.55},{opacity:1}],320)
+      const fresh=all('#rows .visual,.selectFrom .proof,.empty img').filter(el=>view(el.getBoundingClientRect()))
+      fresh.forEach((el,i)=>motion(el.querySelector('img')||el,[{opacity:.18,scale:.91,translate:'0 9px'},{opacity:1,scale:1,translate:'none'}],385,Math.min(i,6)*22))
+      motion($('.titles h2'),[{opacity:.3,translate:'0 7px'},{opacity:1,translate:'none'}],315)
+    }
+    return result
+  }
+  if(tabStart){
+    const node=$(tab+' .on'),to=node?.getBoundingClientRect()
+    if(to?.width&&Math.abs(tabStart.y-to.y)<12){
+      const dx=tabStart.x-to.x+(tabStart.width-to.width)/2
+      const pill=document.createElement('i')
+      pill.className='slidingSurface'
+      node.append(pill)
+      motion(pill,[{transform:'translateX('+dx+'px) scaleX('+tabStart.width/to.width+')'},
+        {transform:'translateX('+(dx*.24)+'px) scaleX(1.15)',offset:.58},{transform:'none'}],310,0,ease,true)
+    }
+  }
   const after=photos(before)
   const backwards=['returnToItems','home'].includes(act)
   const side=backwards?-1:1
-  const distance=Math.min(innerWidth*.12,135)
+  const distance=Math.min(innerWidth*.06,68)
   const travel=act==='mode'||act==='compareNow'||act==='returnToItems'||act==='menu'||act==='pair'
-  const start=act==='compareNow'||act==='returnToItems'||$('.comparing')?85:0
+  const start=0
   for(const [id,{img,frame}] of before){
     const dest=after.get(id)
     if(dest?.frame&&dest.img.src===img.src){
@@ -182,8 +181,8 @@ export function navigate(act,invoke){
       if(diff<3)continue
       const layer=printPhoto(img,dest.frame)
       if(!layer)continue
-      motion(layer,[{transform:delta(frame,dest.frame),opacity:1},{opacity:1,offset:.991},{transform:'none',opacity:0}],600,start,glide,true)
-      motion(dest.img,[{opacity:0},{opacity:0,offset:.991},{opacity:1}],600,start,glide)
+      motion(layer,[{transform:delta(frame,dest.frame),opacity:1},{opacity:1,offset:.991},{transform:'none',opacity:0}],465,start,glide,true)
+      motion(dest.img,[{opacity:0},{opacity:0,offset:.991},{opacity:1}],465,start,glide)
     }else{
       const layer=printPhoto(img,frame)
       motion(layer,[{opacity:1},{opacity:0,translate:(-side*distance)+'px -12px',scale:.84}],185,0,'ease-out',true)
@@ -192,18 +191,19 @@ export function navigate(act,invoke){
   let n=0
   for(const [id,{img}] of after){
     if(before.has(id)&&before.get(id).img.src===img.src)continue
-    const delay=95+Math.min(6,n++)*34
-    motion(img,[{opacity:0,transform:'translate('+side*distance+'px,28px) scale(.78)'},{opacity:1,transform:'none'}],605,delay)
+    const delay=20+Math.min(6,n++)*23
+    motion(img,[{opacity:0,transform:'translate('+side*distance+'px,12px) scale(.91)'},{opacity:1,transform:'none'}],395,delay)
   }
   // Keep button and input hit areas stationary, even during rapid taps.
   for(const el of all('#rows article,.contactSheet button,#rows table,.empty,.pickTitle')){
     if(!view(el.getBoundingClientRect()))continue
-    motion(el,[{opacity:0},{opacity:1}],395,travel?178:105)
+    if(act==='group'||act==='theme')continue
+    motion(el,[{opacity:travel ? .43 : .24},{opacity:1}],295)
     for(const label of el.querySelectorAll('.identity>small,.specs,.comparePrice td,.section th')){
-      if(view(label.getBoundingClientRect()))motion(label,[{opacity:0,translate:'0 18px'},{opacity:1,translate:'none'}],380,travel?230:110)
+      if(view(label.getBoundingClientRect()))motion(label,[{opacity:.18,translate:'0 9px'},{opacity:1,translate:'none'}],285,travel?70:25)
     }
   }
-  motion($('.titles h2'),[{opacity:0,translate:'0 40%',filter:'blur(7px)'},{opacity:1,translate:'none',filter:'none'}],430)
+  if(act!=='group'&&act!=='theme')motion($('.titles h2'),[{opacity:.25,translate:'0 16%',filter:'blur(2px)'},{opacity:1,translate:'none',filter:'none'}],315)
   controls.forEach((q,i)=>{
     const el=$(q),old=indicators[i],r=el?.getBoundingClientRect()
     if(!r||!old?.width||Math.abs(r.y-old.y)>24||!r.width)return
@@ -212,6 +212,7 @@ export function navigate(act,invoke){
       const ink=document.createElement('i')
       ink.className='movingTab'
       el.append(ink)
+      if(i===3){ink.style.width='16px';ink.style.left='calc(50% - 8px)'}
       motion(ink,[{translate:offset+'px 0',opacity:1},{translate:'0 0',opacity:0}],480,0,ease,true)
     }
   })
@@ -220,7 +221,6 @@ export function navigate(act,invoke){
 export function installMotion(){
   if(!Element.prototype.animate)return
   document.addEventListener('scroll',()=>{
-    if($('.overture'))stop()
     requestTick()
   },{passive:true})
   window.addEventListener('resize',()=>{stop(); requestTick()},{passive:true})
@@ -234,7 +234,7 @@ export function installMotion(){
     observeRows()
   })
   for(const event of ['pointerdown','wheel','keydown','touchstart'])document.addEventListener(event,()=>{
-    if(active.size||$('.overture'))stop()
+    if(active.size)stop()
   },{capture:true,passive:true})
   document.addEventListener('click',e=>{
     if(reduce.matches||e.target.closest('dialog'))return
@@ -261,4 +261,59 @@ export function installMotion(){
       requestAnimationFrame(()=>selection(source,from))
     }
   },true)
+}
+
+// Cross-dissolve decoded photographs in place without losing the select,
+// disrupting vertical scroll, or briefly showing an unrelated price.
+export function quoteMotion(id,g){
+  if(!allowed())return
+  const selector='[data-select="'+CSS.escape(id)+'"][data-group="'+g+'"]'
+  const find=()=>{
+    const nodes=[]
+    for(const el of all(selector)){
+      const panel=el.closest('article,.details,.summaryItem,table')
+      if(!panel||(!panel.closest('dialog[open]')&&$('dialog[open]')))continue
+      const pic=panel.matches('table')?panel.querySelector('.pic[data-id="'+CSS.escape(id)+'"]'):
+        panel.querySelector('.heroPic,.visual .pic,.row>img')
+      const img=pic?.matches('img')?pic:pic?.querySelector('img')
+      const label=panel.matches('table')?panel.querySelectorAll('.comparePrice td')[el.closest('td').cellIndex-1]:
+        panel.querySelector('.costLine,.detailPrice,.fees')
+      nodes.push({img,label,panel})
+    }
+    return nodes
+  }
+  const prev=find()
+  return ()=>{
+    const next=find()
+    for(const [i,{img,label,panel}] of next.entries()){
+      const old=prev[i]?.img
+      if(img&&old&&img.src!==old.src&&old.naturalWidth&&view(img.getBoundingClientRect())){
+        const dest=img.parentElement
+        if(dest.matches('.pic')){
+          const layer=old.cloneNode()
+          layer.removeAttribute('style');layer.alt='';layer.className='lastQuote'
+          layer.loading='eager';layer.setAttribute('aria-hidden','true')
+          dest.append(layer)
+          const fade=()=>{
+            if(!img.isConnected||!layer.isConnected||!allowed()){layer.remove();return}
+            motion(layer,[{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(.95)'}],230,0,ease,true)
+            motion(img,[{opacity:0,transform:'scale(1.08)'},{opacity:1,transform:'scale(1)'}],335)
+          }
+          img.loading='eager'
+          if(img.complete)fade()
+          else img.decode().then(fade,()=>layer.remove())
+        }
+      }
+      motion(label,[{opacity:.48,translate:'0 4px'},{opacity:1,translate:'none'}],250)
+      motion(panel.querySelector('.detailData,.specs'),[{opacity:.5},{opacity:1}],280)
+      motion(panel.querySelector('.quoteOption[aria-pressed=true] img'),[{scale:.9},{scale:1.05},{scale:1}],310)
+    }
+  }
+}
+export function favoriteMotion(id,added){
+  if(!allowed())return
+  for(const node of all('[data-act=favorite][data-id="'+CSS.escape(id)+'"] svg')){
+    motion(node,added?[{scale:.6,rotate:'-14deg'},{scale:1.23,rotate:'4deg',offset:.42},{scale:1,rotate:'0deg'}]:
+      [{scale:1.08},{scale:.84},{scale:1}],added?370:225,0,'cubic-bezier(.25,.56,.4,1)')
+  }
 }

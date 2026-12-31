@@ -120,6 +120,8 @@ def product(raw, internal=False, variant=False):
             image["file"] = key
         out["images"].append(image)
     if variant:
+        if x.get('source_url'):
+            out['source_url'] = link(x['source_url'])
         return out
     a = obj({} if x.get("analysis") is None else x["analysis"])
     analysis = {key: [string(s, True) for s in seq(a.get(key))]
@@ -153,7 +155,7 @@ def fields(items):
 EMPTY = dict(categories=[], products=[], fields=[], prefs={})
 
 
-def document(data):
+def project(data):
     check(obj(data).keys() >= EMPTY.keys(), "缺少分類、商品或顯示設定")
     check(all(isinstance(data[k], list) for k in ("products", "categories", "fields")))
     products = [product(p, True) for p in data["products"]]
@@ -180,10 +182,32 @@ def document(data):
     prefs = {k: pref[k] for k in options if pref.get(k) in options[k]}
     prefs["collapsed"] = pref.get("collapsed") is True
     result = dict(products=products, categories=cats, fields=fields(data["fields"]), prefs=prefs)
+    return result
+
+
+def document(data):
+    result = project(data)
+    if "projects" in data:
+        ids, names = {"main"}, set()
+
+        def title(raw):
+            name = string(raw, True, "專案名稱")
+            key = " ".join(name.lower().split())
+            check(len(name.encode("utf-16-le")) <= 160 and key not in names, "專案名稱太長或重複")
+            names.add(key)
+            return name
+
+        check(isinstance(data["projects"], list), "專案清單格式錯誤")
+        result.update(name=title(data.get("name")), projects=[])
+        for row in data["projects"]:
+            key = identifier(obj(row).get("id"))
+            check(key not in ids and "projects" not in row, "專案識別碼重複或層級錯誤")
+            ids.add(key)
+            result["projects"].append(dict(project(row), id=key, name=title(row.get("name"))))
     check(len(json.dumps(result, ensure_ascii=False).encode()) <= 12_000_000, "商品文字資料超過 12 MB")
     return result
 
 
 def files(doc):
-    return {i["file"] for p in doc["products"] for v in [p, *p["variants"]]
+    return {i["file"] for book in [doc, *doc.get("projects", [])] for p in book["products"] for v in [p, *p["variants"]]
             for i in v["images"] if i.get("file")}

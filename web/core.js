@@ -85,17 +85,44 @@ export function descendants(doc,id){
   if(id!=='root') for(const k of ids) ids.push(...doc.categories.filter(c=>c.parent===k).map(c=>c.id))
   return ids
 }
+function sources(p){
+  return [p.source_url,...p.offers.map(o=>o.url)].filter(Boolean)
+}
 export function duplicate(a,b){
-  if(a.source_url && a.source_url===b.source_url) return true
-  if(a.brand && a.model && norm(a.brand)===norm(b.brand) && norm(a.model)===norm(b.model)) return true
-  const links=p=>[p,...p.variants].flatMap(v=>v.offers.map(o=>o.url).filter(Boolean))
-  return links(a).some(x=>links(b).includes(x)) || (!!a.brand && norm(a.brand)===norm(b.brand) &&
-    a.variants.some(x=>x.model && b.variants.some(y=>norm(x.model)===norm(y.model))))
+  const left=[a,...a.variants],right=[b,...b.variants]
+  const models=new Set(left.map(x=>norm(x.model)).filter(Boolean))
+  if(a.brand&&norm(a.brand)===norm(b.brand)&&right.some(x=>models.has(norm(x.model))))return true
+  const links=new Set(left.flatMap(sources))
+  return right.some(v=>sources(v).some(url=>links.has(url)))
+}
+// Re-importing a single SKU must never overwrite the shared name or redirect
+// its sibling finishes to that SKU's photo, price or sales page.
+export function matchingVariant(current,incoming){
+  if(incoming.variants.length)return
+  const hits=current.variants.filter(v=>{
+    if(incoming.model&&v.model)return norm(v.model)===norm(incoming.model)
+    return sources(v).some(url=>sources(incoming).includes(url))
+  })
+  return hits.length===1?hits[0]:undefined
 }
 const filled = x => x!=null && x!=='' && (!Array.isArray(x)||x.length)
 export function merge(old,p,overwrite){
   if(overwrite) return {...p,id:old.id,manual:[],...(old.favorite?{favorite:true}:{})}
   const mixed=clone(old)
+  const sku=old.variants?.length&&p.variants&&matchingVariant(mixed,p)
+  if(sku){
+    if(!old.manual.includes('variants')){
+      const {specs,offers,images,source_url}=p
+      const updated=merge({...sku,manual:[]},{specs,offers,images,source_url},false)
+      delete updated.manual
+      if(updated.preferredFor&&updated.offers.length){
+        if(updated.offers.length===1)updated.offers[0].preferredFor=updated.preferredFor
+        delete updated.preferredFor
+      }
+      Object.assign(sku,updated)
+    }
+    return mixed
+  }
   for(const [k,v] of Object.entries(p)){
     if(['id','manual'].includes(k)||old.manual.includes(k)||!filled(v)) continue
     if(k==='specs'||k==='analysis') mixed[k]={...old[k],...Object.fromEntries(Object.entries(v).filter(([,x])=>filled(x)))}
@@ -142,6 +169,7 @@ export function exchange(doc,rows,notes){
     p.source_url=publicUrl(p.source_url)
     p.analysis.source_urls=p.analysis.source_urls.filter(publicUrl)
     for(const v of [p,...p.variants]){
+      if(v!==p&&v.source_url)v.source_url=publicUrl(v.source_url)
       delete v.preferredFor
       for(const o of v.offers){
         delete o.preferredFor

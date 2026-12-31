@@ -10,20 +10,34 @@ const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('S
 const maxPhoto=10485760
 
 // An explicit catalogue projection keeps new library fields private by default.
-// Only already-stored photos are shared, never source URLs or private captions.
-function guestLibrary(doc){
-  function part({name,model,specs,images,offers}){
-    return {name,model,specs:specsOf(specs),
+// Never publish arbitrary source, tracking, shopping-list, signed or private URLs.
+// Strip the query and fragment from known public IKEA product paths only.
+function storefront(value){
+  if(!value)return
+  try{
+    const u=new URL(value)
+    if(u.origin==='https://www.ikea.com.tw'&&!u.username&&!u.password&&
+      /^\/(?:zh|en)\/products\/(?:[a-z0-9-]+\/){1,4}[a-z0-9-]+-(?:spr|art)-\d{8}\/?$/i.test(u.pathname))
+      return u.origin+u.pathname
+  }catch{}
+}
+function guestProject(doc){
+  function part(v,p){
+    const {name,model,specs,images,offers,source_url}=v
+    return {name,model,specs:specsOf(specs),source_url:storefront(source_url)||cataloguePage(p,v),
       images:images.filter(i=>fileId(i.file)).map(({file})=>({file})),
-      offers:offers.map(({merchant,currency,price,shipping,installation,price_note})=>
-        ({merchant,currency,price,shipping,installation,price_note}))}
+      offers:offers.map(({merchant,currency,price,shipping,installation,price_note,url})=>
+        ({merchant,currency,price,shipping,installation,price_note,url:storefront(url)}))}
   }
-  return {prefs:{},fields:[],
+  return {id:doc.id,name:doc.name,prefs:{},fields:[],
     categories:doc.categories.map(({id,name,parent})=>({id,name,parent,fields:[]})),
     products:doc.products.map(p=>{
       const {id,cat,brand,variants,analysis:{pros,cons,consumer_reviews,warnings}}=p
-      return {id,cat,brand,...part(p),variants:variants.map(part),analysis:{pros,cons,consumer_reviews,warnings}}
+      return {id,cat,brand,...part(p,p),variants:variants.map(v=>part(v,p)),analysis:{pros,cons,consumer_reviews,warnings}}
     })}
+}
+function guestLibrary(doc){
+  return {...guestProject(doc),projects:doc.projects.map(guestProject)}
 }
 
 async function readBounded(stream,max){
@@ -116,7 +130,7 @@ async function handle(req,env){
     const row=await db.prepare('SELECT revision'+(state?', document':'')+' FROM libraries WHERE owner = ?').bind(owner).first()
     const rev=row?.revision??0
     if(!state)return json({rev,guest})
-    const doc=row?JSON.parse(row.document):empty()
+    const doc=upgradeLibrary(row?JSON.parse(row.document):empty())
     return json({rev,guest,doc:guest?guestLibrary(doc):doc,remote:true,locked:!guest})
   }
   if(method==='GET'&&path.startsWith('/api/photo/')){
@@ -152,7 +166,8 @@ async function handle(req,env){
   if(path==='/api/validate'&&method==='POST'){
     const doc=docOf(body.doc)
     ok(new TextEncoder().encode(JSON.stringify(doc)).length<=1800000,'商品文字超過雲端單庫 1.8 MB 上限')
-    return json({count:doc.products.length,categories:doc.categories.length,photos:[...refsOf(doc)]})
+    const books=shelvesOf(doc)
+    return json({projects:books.length,count:books.reduce((n,p)=>n+p.products.length,0),categories:books.reduce((n,p)=>n+p.categories.length,0),photos:[...refsOf(doc)]})
   }
   if(path==='/api/state'&&method==='PUT'){
     const doc=docOf(body.doc),rev=body.rev
@@ -161,7 +176,9 @@ async function handle(req,env){
     ok(enc.encode(data).length<=1800000,'商品文字超過雲端單庫 1.8 MB 上限')
     const old=await db.prepare('SELECT revision, document FROM libraries WHERE owner=?').bind(owner).first()
     if((old?.revision??0)!==rev)fail('其他裝置已修改資料，請先處理版本衝突',409)
-    const prior=old?refsOf(JSON.parse(old.document)):new Set()
+    const previous=old&&JSON.parse(old.document)
+    if(previous?.projects&&!doc.projects&&!body.restore)fail('此分頁版本過舊，請重新整理以保留所有專案',409)
+    const prior=previous?refsOf(previous):new Set()
     const added=[...refsOf(doc)].filter(key=>!prior.has(key))
     for(let i=0;i<added.length;i+=5){
       const group=await Promise.all(added.slice(i,i+5).map(key=>env.BUCKET.head(photoKey(key))))

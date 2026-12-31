@@ -21,7 +21,7 @@ add('/assets/bee.svg','web/bee.svg','image/svg+xml')
 for(const size of [192,512])add('/assets/icon-'+size+'.png','web/icon-'+size+'.png','image/png')
 add('/assets/app.webmanifest','web/app.webmanifest','application/manifest+json')
 add('/assets/app.css','web/app.css','text/css')
-for(const name of ['album','lightbox','motion','core','organize','editor','exchange','view','app','ui']){
+for(const name of ['variants','projects','album','lightbox','motion','core','organize','editor','exchange','view','app','ui']){
   add('/assets/'+name+'.js','web/'+name+'.js','application/javascript',text=>{
     if(name==='ui'){
       text="import {cloudApi} from './storage.js'\n"+text
@@ -48,6 +48,6 @@ mkdirSync(resolve(prod,'.openai'),{recursive:true})
 const config=resolve(root,'.openai/hosting.json')
 if(existsSync(config))cpSync(config,resolve(prod,'.openai/hosting.json'))
 cpSync(resolve(root,'drizzle'),resolve(prod,'.openai/drizzle'),{recursive:true})
-const worker='const ASSETS='+JSON.stringify(assets)+';\n'+read('cloud/schema.js')+'\n'+read('cloud/worker.js')
+const worker='const ASSETS='+JSON.stringify(assets)+';\n'+read('web/variants.js').replaceAll('export function ','function ')+'\n'+read('cloud/schema.js')+'\n'+read('cloud/worker.js')
 writeFileSync(resolve(prod,'server/index.js'),worker)
 console.log('PriceBee Worker built:',Object.keys(assets).length,'routes')
